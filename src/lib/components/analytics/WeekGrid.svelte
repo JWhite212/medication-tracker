@@ -24,6 +24,13 @@
     );
     return best;
   });
+  // Every non-empty cell, for the table under the picture. The grid's cells
+  // carry their count only in `title`, which a keyboard cannot reach.
+  const cells = $derived(
+    grid.flatMap((row, dow) =>
+      row.flatMap((count, hour) => (count > 0 ? [{ dow, hour, count }] : [])),
+    ),
+  );
   const total = $derived(grid.reduce((n, row) => n + row.reduce((a, b) => a + b, 0), 0));
   const summary = $derived(
     `${plural(total, "dose")} by weekday and hour. Busiest: ${WEEKDAY_SHORT[busiest.dow]} at ${hh(
@@ -64,5 +71,28 @@
         </div>
       </div>
     </div>
+    <details class="mt-4 text-sm">
+      <summary class="text-text-secondary cursor-pointer text-xs"
+        >Show the counts as a table</summary
+      >
+      <table class="mt-2 w-full max-w-xs text-xs">
+        <thead>
+          <tr class="text-text-muted text-left">
+            <th scope="col" class="pb-1 font-medium">Day</th>
+            <th scope="col" class="pb-1 font-medium">Hour</th>
+            <th scope="col" class="pb-1 text-right font-medium">Doses</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each cells as cell (`${cell.dow}-${cell.hour}`)}
+            <tr class="border-glass-border border-t">
+              <td class="py-1">{WEEKDAY_SHORT[cell.dow]}</td>
+              <td class="py-1 tabular-nums">{hh(cell.hour)}</td>
+              <td class="py-1 text-right tabular-nums">{cell.count}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </details>
   </GlassCard>
 {/if}

@@ -4,6 +4,7 @@
   import { signed } from "$lib/utils/analytics-format";
   import {
     formatUserDate,
+    isoDayKey,
     formatUserTime,
     type DateFormat,
     type TimeFormat,
@@ -31,6 +32,13 @@
     dateFormat: DateFormat;
     timeFormat: TimeFormat;
   } = $props();
+
+  // A custom range can cover several years, and without the year two events
+  // a year apart print the same date. It is shown only then: within one year
+  // it is noise on every row.
+  const showYear = $derived(
+    new Set(activity.map((item) => isoDayKey(item.at, timezone).slice(0, 4))).size > 1,
+  );
 
   // The verb carries what happened; nothing here is coloured by outcome.
   function describe(item: Item): { verb: string; detail: string } {
@@ -60,7 +68,7 @@
   <GlassCard>
     <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
       <h2 {id} class="scroll-mt-6 text-lg font-semibold">Recent activity</h2>
-      <Button variant="ghost" size="sm" href="/log">Full history</Button>
+      <Button variant="ghost" size="sm" href="/log">Dose history</Button>
     </div>
     <ol class="space-y-3" role="list">
       {#each activity as item (item.id)}
@@ -78,7 +86,7 @@
             datetime={item.at.toISOString()}
             class="text-text-muted shrink-0 text-right text-xs tabular-nums"
           >
-            {formatUserDate(item.at, timezone, dateFormat, { year: false })},
+            {formatUserDate(item.at, timezone, dateFormat, { year: showYear })},
             {formatUserTime(item.at, timezone, timeFormat)}
           </time>
         </li>

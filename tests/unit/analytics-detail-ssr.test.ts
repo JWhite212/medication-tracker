@@ -329,6 +329,23 @@ describe("the analytics page with every detail section", () => {
     expect(items).toEqual(["Took Ramipril ×2 3 Oct, 8:12", "Refilled Ramipril (+28) 2 Oct, 9:00"]);
   });
 
+  it("names the activity link for where it goes: /log lists doses only", () => {
+    const link = cardOf(doc, "Recent activity").querySelector('a[href="/log"]')!;
+    expect(textOf(link)).toBe("Dose history");
+  });
+
+  it("gives every non-empty week-grid cell as a table a keyboard can reach", () => {
+    const details = cardOf(doc, "Week at a glance").querySelector("details")!;
+    expect(textOf(details.querySelector("summary")!)).toBe("Show the counts as a table");
+    const rows = [...details.querySelectorAll("tbody tr")].map((tr) =>
+      [...tr.querySelectorAll("td")].map(textOf),
+    );
+    expect(rows).toEqual([
+      ["Mon", "08:00", "4"],
+      ["Wed", "20:00", "1"],
+    ]);
+  });
+
   it("uses no status colour: every section reports and none judges", () => {
     expect(html.match(STATUS_TOKEN) ?? []).toEqual([]);
   });
@@ -350,6 +367,53 @@ describe("the analytics page with every detail section", () => {
     const results = await runAxe(doc, rules);
     expect(results.violations).toEqual([]);
     expect(evaluatedRules(results)).toEqual(new Set(rules));
+  });
+});
+
+describe("the activity list and stock card at their edges", () => {
+  const at = (iso: string) => ({ ...fullDetail.activity[0], id: iso, at: new Date(iso) });
+  const times = (activity: unknown) =>
+    [
+      ...cardOf(
+        page({ detail: { ...fullDetail, activity } }).doc,
+        "Recent activity",
+      ).querySelectorAll("time"),
+    ].map((t) => textOf(t).replace(/\s+/g, " "));
+
+  it("adds the year only when the listed events span more than one", () => {
+    expect(times([at("2026-06-03T08:00:00Z"), at("2025-06-03T08:00:00Z")])).toEqual([
+      "3 Jun 2026, 8:00",
+      "3 Jun 2025, 8:00",
+    ]);
+    expect(times([at("2026-06-03T08:00:00Z"), at("2026-01-03T08:00:00Z")])).toEqual([
+      "3 Jun, 8:00",
+      "3 Jan, 8:00",
+    ]);
+  });
+
+  it("reads the year in the account's timezone, not UTC", () => {
+    // 23:30 UTC on 31 Dec is already 1 Jan in Auckland: both events are 2027 there.
+    const { doc } = page({
+      user: { ...user, timezone: "Pacific/Auckland" },
+      detail: { ...fullDetail, activity: [at("2027-01-02T08:00:00Z"), at("2026-12-31T23:30:00Z")] },
+    });
+    const shown = [...cardOf(doc, "Recent activity").querySelectorAll("time")].map(textOf);
+    expect(shown.join(" ")).not.toMatch(/20\d\d/);
+  });
+
+  it("says no NET change when the ledger's rows cancel out", () => {
+    const stock = [
+      {
+        ...fullDetail.stock[0],
+        refills: 0,
+        refillUnits: 0,
+        lastRefillAt: null,
+        dosesDeducted: 0,
+        levels: [10, 9, 10],
+      },
+    ];
+    const card = cardOf(page({ detail: { ...fullDetail, stock } }).doc, "Stock and refills");
+    expect(textOf(card)).toContain("No net stock change recorded in this period");
   });
 });
 

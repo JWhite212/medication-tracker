@@ -26,7 +26,8 @@
   }: { id: string; stock: Entry[]; timezone: string; dateFormat: DateFormat } = $props();
 
   // What the ledger recorded, as a sentence. Each part appears only when it
-  // happened, so a medication nothing happened to says so once.
+  // happened. The fallback says "net" because a dose logged and then deleted
+  // leaves two ledger rows that cancel: changes were recorded, the sum is 0.
   function history(entry: Entry): string {
     const parts: string[] = [];
     if (entry.refills > 0) {
@@ -37,7 +38,7 @@
     }
     if (entry.dosesDeducted !== 0) parts.push(`${entry.dosesDeducted} taken from stock by doses`);
     if (entry.adjustments > 0) parts.push(plural(entry.adjustments, "manual adjustment"));
-    return parts.length > 0 ? parts.join(" · ") : "No stock changes recorded in this period";
+    return parts.length > 0 ? parts.join(" · ") : "No net stock change recorded in this period";
   }
 </script>
 

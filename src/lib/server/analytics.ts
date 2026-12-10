@@ -20,6 +20,7 @@ import {
   foldDoseStatusBreakdown,
 } from "$lib/server/analytics/status-breakdown";
 import { intervalDosesPerDay, parseIntervalHours } from "$lib/utils/schedule-rate";
+import { dayScore } from "$lib/utils/trend-chart";
 import { REORDER_SOON } from "$lib/utils/dashboard-copy";
 import {
   fixedTimeTargetsByMedication,
@@ -159,6 +160,13 @@ export interface DateRange {
 // restricts results to those medications; absent or empty means all.
 export interface AnalyticsFilter extends DateRange {
   medicationIds?: string[];
+  /**
+   * The request's one clock. The stats and the daily series both stop at
+   * "today", a hard day boundary; read from each query's own `new Date()`, two
+   * queries of one page load either side of local midnight disagreed by a
+   * whole day of expected doses. Absent, each reads the clock itself.
+   */
+  asOf?: Date;
 }
 
 /**
@@ -355,8 +363,15 @@ export async function getPerMedicationStats(
   // on a local midnight, ending at `now` would charge today from 22:00 on.
   // A range that ended before today is untouched.
   const tz = isSupportedTimezone(timezone) ? timezone : "UTC";
-  const todayStart = wallClockToInstant(isoDayKey(new Date(), tz), "00:00", tz);
+  const todayStart = wallClockToInstant(isoDayKey(filter?.asOf ?? new Date(), tz), "00:00", tz);
   const rangeTo = window.to && window.to.getTime() < todayStart.getTime() ? window.to : todayStart;
+  // What is SCORED against that denominator stops where it stops. The factual
+  // counts below still run to the window's own end, so today's doses are
+  // listed; but a dose taken (or skipped) today answers a slot the
+  // denominator has not charged yet, and counted in the numerator it settled
+  // a miss from a finished day: 7 of 9 taken over three finished days plus
+  // this morning's dose read "1 missed, 88.9%".
+  const scoredBefore = sql`${rangeTo.toISOString()}::timestamptz`;
 
   const medFilter =
     filter?.medicationIds && filter.medicationIds.length > 0
@@ -382,6 +397,7 @@ export async function getPerMedicationStats(
         // fail on this line alone (breaking BOTH does fail three). Kept
         // because it makes the row honest independently of that dispatch.
         events: sql<number>`count(${doseLogs.id})::int`,
+        scoredEvents: sql<number>`(count(${doseLogs.id}) filter (where ${doseLogs.takenAt} < ${scoredBefore}))::int`,
         quantity: sql<number>`coalesce(sum(${doseLogs.quantity}), 0)::int`,
       })
       // Driven FROM medications, so a medication you have stopped taking
@@ -421,6 +437,8 @@ export async function getPerMedicationStats(
     takenEvents: number;
     takenQuantity: number;
     skippedEvents: number;
+    scoredTakenEvents: number;
+    scoredSkippedEvents: number;
   };
   const buckets = new Map<string, Bucket>();
   for (const row of rows) {
@@ -436,6 +454,8 @@ export async function getPerMedicationStats(
       takenEvents: 0,
       takenQuantity: 0,
       skippedEvents: 0,
+      scoredTakenEvents: 0,
+      scoredSkippedEvents: 0,
     };
     // A medication with no doses in the window arrives as a single
     // null-status row, which matches neither branch and leaves the bucket
@@ -443,8 +463,10 @@ export async function getPerMedicationStats(
     if (row.status === "taken") {
       b.takenEvents += row.events;
       b.takenQuantity += row.quantity;
+      b.scoredTakenEvents += row.scoredEvents;
     } else if (row.status === "skipped") {
       b.skippedEvents += row.events;
+      b.scoredSkippedEvents += row.scoredEvents;
     }
     buckets.set(row.medicationId, b);
   }
@@ -480,9 +502,13 @@ export async function getPerMedicationStats(
         takenEvents: b.takenEvents,
         takenQuantity: b.takenQuantity,
         skippedEvents: b.skippedEvents,
+        // The doses and skips inside the days `expectedTotal` charges. Every
+        // ratio and the missed count read these, never the factual counts.
+        scoredTakenEvents: b.scoredTakenEvents,
+        scoredSkippedEvents: b.scoredSkippedEvents,
         expectedTotal,
-        adherence: calculateAdherence(b.takenEvents, expectedTotal),
-        overuse: calculateOveruse(b.takenEvents, expectedTotal),
+        adherence: calculateAdherence(b.scoredTakenEvents, expectedTotal),
+        overuse: calculateOveruse(b.scoredTakenEvents, expectedTotal),
       };
     });
 }
@@ -630,9 +656,12 @@ export async function getDailyAdherenceSeries(
   // milliseconds by 24h instead dropped the last day of a custom range, whose
   // doses the queries admit, and dropped today's bar from a preset before
   // local noon.
-  const now = new Date();
+  const now = filter?.asOf ?? new Date();
   const lastInstant =
     window.to && window.to.getTime() - 1 < now.getTime() ? new Date(window.to.getTime() - 1) : now;
+  // A range that starts after today names no day yet. `Math.max(1, …)` used
+  // to turn that into one point dated tomorrow, expecting a full day.
+  if (fromKey > formatter(now)) return [];
   const span = Math.max(1, inclusiveDayCount(fromKey, formatter(lastInstant)));
 
   // Taken doses per day: the factual pooled count, and per medication for
@@ -680,16 +709,18 @@ export async function getDailyAdherenceSeries(
         attributable.credited += credited;
       }
     }
+    const point = { credited: creditedTaken, expectedExact: expectedPerDay, attributable };
+    const scored = dayScore(point);
     const adherence =
-      expectedPerDay > 0 ? Math.min(100, Math.round((creditedTaken / expectedPerDay) * 100)) : 0;
+      scored.expected > 0
+        ? Math.min(100, Math.round((scored.credited / scored.expected) * 100))
+        : 0;
     series.push({
       date: dateKey,
       doseCount,
       expected: Math.round(expectedPerDay * 10) / 10,
       adherence,
-      credited: creditedTaken,
-      expectedExact: expectedPerDay,
-      attributable,
+      ...point,
     });
   }
   return series;

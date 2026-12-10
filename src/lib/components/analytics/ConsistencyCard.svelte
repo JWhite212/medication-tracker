@@ -18,7 +18,7 @@
     streak: number;
     runs: { totalDays: number; activeDays: number; longestStreak: Run; longestBreak: Run };
     weekdayAdherence: { dayOfWeek: number; adherence: number | null; days: number }[];
-    /** A medication taken less often than daily was left out of the weekdays. */
+    /** A medication on an interval longer than a day was left out of the weekdays. */
     weekdayAdherenceOmits?: boolean;
     skipsByWeekday: number[];
     dateFormat: DateFormat;
@@ -94,7 +94,7 @@
       </div>
       {#if weekdayAdherenceOmits}
         <p class="text-text-muted mt-3 text-xs">
-          Medications taken less often than once a day are left out of this chart.
+          Medications taken every few days, with no set weekday, are left out of this chart.
         </p>
       {/if}
     {/if}

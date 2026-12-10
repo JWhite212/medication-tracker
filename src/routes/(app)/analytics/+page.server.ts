@@ -27,7 +27,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
   const timezone = locals.user!.timezone;
   const { preferences } = await parent();
 
-  const { period, customRange, windowStart, todayKey, previousRange, fromParam, toParam } =
+  const { period, customRange, windowStart, asOf, todayKey, previousRange, fromParam, toParam } =
     resolveAnalyticsQuery(url.searchParams, preferences.heatmapPeriod, timezone);
 
   const medicationOptions = await getMedicationOptions(userId);
@@ -39,10 +39,12 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
   // preset that is `from` with no `to`, which `analyticsWindow` reads as "from
   // then on"; left to themselves the queries each recompute the preset start
   // from their own clock. Whether the window is CUSTOM is `customRange`'s to
-  // say, never this filter's: it has a `from` either way.
+  // say, never this filter's: it has a `from` either way. `asOf` is the same
+  // idea for the window's far end: the stats and the series stop at "today",
+  // and they must all mean the today this request resolved.
   const analyticsFilter: AnalyticsFilter = customRange
-    ? { ...customRange, medicationIds }
-    : { from: windowStart, medicationIds };
+    ? { ...customRange, medicationIds, asOf }
+    : { from: windowStart, medicationIds, asOf };
 
   const [
     dailyCounts,

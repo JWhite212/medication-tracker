@@ -272,6 +272,20 @@ describe("analytics load: one preset boundary per request", () => {
     expect(dailyCountsCalls[1].filter?.to).toEqual(start);
   });
 
+  it("hands the current window's queries the request's one clock", async () => {
+    // The stats and the series stop at "today"; each reading its own clock,
+    // a load across local midnight had them a day of expected doses apart.
+    for (const query of ["?period=7", "?from=2026-08-01&to=2026-08-21"]) {
+      dailyCountsCalls.length = 0;
+      medStatsCalls.length = 0;
+      allMedStatsCalls.length = 0;
+      await runLoad(query);
+      for (const call of [dailyCountsCalls[0], medStatsCalls[0], allMedStatsCalls[0]]) {
+        expect(call.filter?.asOf).toEqual(NOW);
+      }
+    }
+  });
+
   it("does not turn a preset into a custom range on the page", async () => {
     // The filter has a `from` either way; only `customRange` says "custom".
     const d = await runLoad("?period=7");

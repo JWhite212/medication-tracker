@@ -135,6 +135,8 @@ describe("resolveAnalyticsQuery's windows", () => {
     // 13:00Z on 15 June is 01:00 on the 16th in Auckland (UTC+12).
     const preset = resolve("period=7", "Pacific/Auckland", "2026-06-15T13:00:00Z", 7);
     expect(preset.todayKey).toBe("2026-06-16");
+    // The clock itself, for the queries that stop at "today".
+    expect(preset.asOf).toEqual(new Date("2026-06-15T13:00:00Z"));
     // Local midnight on the 9th, seven civil days back: the instant the
     // previous window ends on, and what every query is handed as `from`.
     expect(preset.windowStart).toEqual(new Date("2026-06-08T12:00:00Z"));

@@ -109,6 +109,11 @@ export type AnalyticsQuery = {
    * later than the others.
    */
   windowStart: Date;
+  /**
+   * That `now` itself. The load puts it on the current window's filter as
+   * `asOf`, so every query that stops at "today" stops at the same today.
+   */
+  asOf: Date;
   /** Today's civil day key in the account's zone, from the same `now`. */
   todayKey: string;
   /**
@@ -181,6 +186,7 @@ export function resolveAnalyticsQuery(
     period,
     customRange,
     windowStart: boundary,
+    asOf: now,
     todayKey,
     previousRange,
     fromParam,

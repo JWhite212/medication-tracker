@@ -322,15 +322,18 @@ describe("a custom range that reaches today or past it, figure by figure", () =>
 
       // Today's 08:00 dose is a dose taken; nothing is expected of today yet.
       expect(stat.takenEvents).toBe(8);
+      expect(breakdown.takenEvents).toBe(8);
       expect(stat.expectedTotal).toBe(9);
       expect(breakdown.expectedTotal).toBe(9);
-      // The stated cost of not charging an unfinished day (decision D1, the
-      // "whole days only" rule): today's 08:00 dose is in the numerator while
-      // today is not in the denominator, so it settles one of the 20th's two
-      // real misses. Pinned so that a change to it is a decision, not a
-      // side effect. What must not happen is today's remaining two doses
-      // reading as misses, which made this 4.
-      expect(breakdown.missedEvents).toBe(1);
+      // ...and it is not SCORED yet either. Seven of the finished days' nine
+      // were taken and two were missed. Counted in the numerator, today's
+      // dose settled one of the 20th's two real misses ("Missed 1, 88.9%");
+      // with today charged in full, its two remaining doses read as misses
+      // too ("Missed 4").
+      expect(stat.scoredTakenEvents).toBe(7);
+      expect(stat.adherence).toBe(77.8);
+      expect(breakdown.missedEvents).toBe(2);
+      expect(breakdown.adherencePercent).toBe(77.8);
       // The series draws today (its doses are real) and never tomorrow.
       expect(series.map((p) => p.date)).toEqual([
         "2026-08-18",
@@ -341,6 +344,151 @@ describe("a custom range that reaches today or past it, figure by figure", () =>
       expect(series[3].doseCount).toBe(1);
     });
   }
+});
+
+describe("today's doses are counted, and scored tomorrow", () => {
+  async function seedDaily(id = "m1") {
+    await seedMed(id);
+    await pgDb.seedSchedule({ medicationId: id, scheduleKind: "fixed_time", timeOfDay: "08:00" });
+  }
+
+  it("a preset: this morning's dose does not pay for a day that was missed", async () => {
+    // Seven finished days, 14 to 20 August. The 17th was missed; today's
+    // dose is taken. Six of seven, not seven of seven.
+    await seedDaily();
+    for (const day of ["14", "15", "16", "18", "19", "20", "21"]) {
+      await pgDb.seedDose({ medicationId: "m1", takenAt: nz(`2026-08-${day}`, "08:00") });
+    }
+
+    const [stat] = await getPerMedicationStats("u1", 7, TZ);
+    const breakdown = await getDoseStatusBreakdown("u1", 7, TZ);
+
+    expect(stat.takenEvents).toBe(7);
+    expect(stat.expectedTotal).toBe(7);
+    expect(stat.adherence).toBe(85.7);
+    expect(stat.overuse).toBe(0);
+    expect(breakdown.missedEvents).toBe(1);
+    expect(breakdown.adherencePercent).toBe(85.7);
+  });
+
+  it("a skip logged today does not resolve a finished day's miss", async () => {
+    await seedDaily();
+    for (const day of ["14", "15", "16", "18", "19", "20"]) {
+      await pgDb.seedDose({ medicationId: "m1", takenAt: nz(`2026-08-${day}`, "08:00") });
+    }
+    await pgDb.seedDose({ medicationId: "m1", takenAt: nz(TODAY, "08:00"), status: "skipped" });
+
+    const breakdown = await getDoseStatusBreakdown("u1", 7, TZ);
+
+    expect(breakdown.skippedEvents).toBe(1);
+    expect(breakdown.missedEvents).toBe(1);
+  });
+
+  it("yesterday and today both taken is not overuse on a report ending today", async () => {
+    // The clinician PDF's call for from=<yesterday>&to=<today>. One day is
+    // charged; with today's dose scored it printed "Overuse: 100%".
+    await seedDaily();
+    await pgDb.seedDose({ medicationId: "m1", takenAt: nz("2026-08-20", "08:00") });
+    await pgDb.seedDose({ medicationId: "m1", takenAt: nz(TODAY, "08:00") });
+
+    const report = range("2026-08-20", "2026-08-22");
+    const breakdown = await getDoseStatusBreakdown("u1", 0, TZ, report);
+    const [stat] = await getPerMedicationStats("u1", 0, TZ, report);
+
+    expect(stat.overuse).toBe(0);
+    expect(breakdown.takenEvents).toBe(2);
+    expect(breakdown.expectedTotal).toBe(1);
+    expect(breakdown.adherencePercent).toBe(100);
+    expect(breakdown.overusePercent).toBe(0);
+  });
+
+  it("scores every dose of a range that ended before today", async () => {
+    await seedDaily();
+    await pgDb.seedDose({ medicationId: "m1", takenAt: nz("2026-08-10", "08:00") });
+    await pgDb.seedDose({ medicationId: "m1", takenAt: nz("2026-08-11", "23:59") });
+
+    const [stat] = await getPerMedicationStats("u1", 0, TZ, range("2026-08-10", "2026-08-12"));
+
+    expect(stat.scoredTakenEvents).toBe(2);
+    expect(stat.adherence).toBe(100);
+  });
+});
+
+describe("one clock for the whole request", () => {
+  // The load resolves `now` once and hands it over as `asOf`. Here the
+  // database's clock has already ticked into the 22nd; the request began at
+  // 23:59 on the 21st and every figure must still stop at the 21st.
+  const REQUEST = nz(TODAY, "23:59");
+
+  it("the stats stop at the request's today, not the query's", async () => {
+    vi.setSystemTime(nz("2026-08-22", "00:01"));
+    await seedThriceDaily("m1");
+    const filter = { from: nz("2026-08-14", "00:00"), asOf: REQUEST };
+
+    const [stat] = await getPerMedicationStats("u1", 7, TZ, filter);
+    const breakdown = await getDoseStatusBreakdown("u1", 7, TZ, filter);
+
+    // 14 to 20 August. Read from the query's own clock it is 24.
+    expect(stat.expectedTotal).toBe(21);
+    expect(breakdown.expectedTotal).toBe(21);
+  });
+
+  it("the series stops at the request's today too", async () => {
+    vi.setSystemTime(nz("2026-08-22", "00:01"));
+    await seedThriceDaily("m1");
+
+    const series = await getDailyAdherenceSeries("u1", 7, TZ, {
+      from: nz("2026-08-19", "00:00"),
+      asOf: REQUEST,
+    });
+
+    expect(series.map((p) => p.date)).toEqual(["2026-08-19", "2026-08-20", "2026-08-21"]);
+  });
+});
+
+describe("a range that has not started", () => {
+  it("names no day, where it used to draw tomorrow expecting a full day", async () => {
+    await seedThriceDaily("m1");
+
+    const tomorrow = range("2026-08-22", "2026-08-23");
+
+    expect(await getDailyAdherenceSeries("u1", 7, TZ, tomorrow)).toEqual([]);
+    const [stat] = await getPerMedicationStats("u1", 7, TZ, tomorrow);
+    expect(stat.expectedTotal).toBe(0);
+  });
+});
+
+describe("a sparse medication's dose does not pay for another's miss", () => {
+  it("scores injection day on the daily tablet alone", async () => {
+    // A daily tablet, missed, beside a weekly injection, taken. Pooled, the
+    // injection's whole dose against its seventh expected covered the tablet:
+    // 1 of 1.14, 88%, the same as a day with the tablet taken.
+    await seedMed("tablet");
+    await pgDb.seedSchedule({
+      medicationId: "tablet",
+      scheduleKind: "fixed_time",
+      timeOfDay: "08:00",
+    });
+    await seedMed("weekly", { scheduleIntervalHours: "168" });
+    await pgDb.seedDose({ medicationId: "weekly", takenAt: nz("2026-08-05", "08:00") });
+    await pgDb.seedDose({ medicationId: "tablet", takenAt: nz("2026-08-06", "08:00") });
+
+    const series = await getDailyAdherenceSeries("u1", 14, TZ, range("2026-08-05", "2026-08-07"));
+
+    expect(series.map((p) => p.adherence)).toEqual([0, 100]);
+    expect(bucketTrend(series).points.map((p) => p.value)).toEqual([0, 100]);
+    // The week still sums everything: the injection counts in full there.
+    expect(series[0].credited).toBe(1);
+  });
+
+  it("scores a day on the sparse medication when it is the only one", async () => {
+    await seedMed("weekly", { scheduleIntervalHours: "168" });
+    await pgDb.seedDose({ medicationId: "weekly", takenAt: nz("2026-08-05", "08:00") });
+
+    const series = await getDailyAdherenceSeries("u1", 14, TZ, range("2026-08-05", "2026-08-06"));
+
+    expect(series[0].adherence).toBe(100);
+  });
 });
 
 describe("sparse schedules, from the real series to the charts that read it", () => {
@@ -464,10 +612,12 @@ describe("sparse schedules, from the real series to the charts that read it", ()
 
 describe("a preset's denominator across a DST change", () => {
   // The window is counted in civil days, so the week containing a transition
-  // is 167 or 169 hours long and still seven days. Both of the ways to get
-  // this wrong are pinned by a dose beside the window's first midnight:
-  // `now - 7 * 24h` starts mid-afternoon and expects six, and "today's
-  // midnight minus 168 hours" starts an hour early or an hour late.
+  // is 167 or 169 hours long and still seven days. What this pins is the
+  // start being a civil-day walk: "today's midnight minus 168 hours" starts
+  // an hour early or an hour late, and the doses half an hour either side of
+  // the window's first midnight catch it. It does NOT tell the new start from
+  // the old `now - 7 * 24h` one, which also measured seven days here; the
+  // "counts the window's first day from its local midnight" case above does.
   async function seedDaily() {
     await seedMed("m1");
     await pgDb.seedSchedule({ medicationId: "m1", scheduleKind: "fixed_time", timeOfDay: "08:00" });

@@ -11,6 +11,7 @@ vi.mock("$lib/server/db", () => {
 
 import {
   foldDoseStatusBreakdown,
+  missedFor,
   type MedicationStatusCounts,
 } from "$lib/server/analytics/status-breakdown";
 
@@ -105,6 +106,25 @@ describe("foldDoseStatusBreakdown", () => {
       adherencePercent: 0,
       overusePercent: 0,
     });
+  });
+
+  it("scores the finished-day counts when it is given them, and reports the factual ones", () => {
+    // 7 taken on the finished days plus 1 today, 9 expected. Scored on the
+    // factual 8 this read "1 missed, 88.9%".
+    const row = { ...med(8, 9), scoredTakenEvents: 7, scoredSkippedEvents: 0 };
+    expect(foldDoseStatusBreakdown([row])).toMatchObject({
+      takenEvents: 8,
+      missedEvents: 2,
+      adherencePercent: 77.8,
+      overusePercent: 0,
+    });
+    expect(missedFor(row)).toBe(2);
+    // A skip today resolves nothing on a finished day either.
+    expect(missedFor({ ...med(7, 9), skippedEvents: 1, scoredSkippedEvents: 0 })).toBe(2);
+    // Overuse is measured on the scored doses: 2 taken, 1 of them today.
+    expect(foldDoseStatusBreakdown([{ ...med(2, 1), scoredTakenEvents: 1 }]).overusePercent).toBe(
+      0,
+    );
   });
 
   it("folds no medications to all zeros", () => {

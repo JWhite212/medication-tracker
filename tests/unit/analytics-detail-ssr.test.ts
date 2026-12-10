@@ -279,7 +279,8 @@ describe("the analytics page with every detail section", () => {
   });
 
   it("says under the weekday chart when a medication was left out of it", () => {
-    const NOTE = "Medications taken less often than once a day are left out of this chart.";
+    const NOTE =
+      "Medications taken every few days, with no set weekday, are left out of this chart.";
     expect(textOf(cardOf(doc, "Consistency"))).not.toContain(NOTE);
 
     const omitting = page({ detail: { ...fullDetail, weekdayAdherenceOmits: true } }).doc;

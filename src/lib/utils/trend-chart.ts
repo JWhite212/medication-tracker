@@ -88,8 +88,30 @@ export type TrendPlan = { size: 1 | 7; points: TrendPoint[] };
  * day, which rounds to 0.1, and its dose day is capped at 100%: seven days
  * summed to 10 over 0.7 and every fully-taken week drew 14%.
  */
+/** A day's unrounded credit, as `getDailyAdherenceSeries` emits it. */
+export type DayCredit = {
+  credited: number;
+  expectedExact: number;
+  /** The same pair over only the medications whose doses belong to a day. */
+  attributable?: { credited: number; expected: number };
+};
+
+/**
+ * What ONE day is scored on. A medication on an interval longer than a day
+ * expects a fraction of a dose daily and is credited its whole dose on the
+ * day it is taken; pooled into a single day that surplus paid for another
+ * medication's miss, so a missed daily tablet on injection day read 88%, the
+ * same as a day with the tablet taken. A single day is therefore scored on
+ * the day-attributable medications alone whenever there are any. With none
+ * (only sparse medications) the full pair is all there is.
+ */
+export function dayScore(day: DayCredit): { credited: number; expected: number } {
+  if (day.attributable && day.attributable.expected > 0) return day.attributable;
+  return { credited: day.credited, expected: day.expectedExact };
+}
+
 export function bucketTrend(
-  series: readonly { date: string; credited: number; expectedExact: number }[],
+  series: readonly (DayCredit & { date: string })[],
   limit: number = DAILY_TREND_LIMIT,
 ): TrendPlan {
   const size = series.length > limit ? 7 : 1;
@@ -99,8 +121,13 @@ export function bucketTrend(
     let expected = 0;
     let credited = 0;
     for (const day of days) {
-      expected += day.expectedExact;
-      credited += day.credited;
+      // One day alone is scored as a day; a week sums everything, because
+      // over seven days a sparse medication's seventh-a-day adds up to the
+      // dose it really expects.
+      const scored =
+        size === 1 ? dayScore(day) : { credited: day.credited, expected: day.expectedExact };
+      expected += scored.expected;
+      credited += scored.credited;
     }
     points.push({
       from: days[0].date,

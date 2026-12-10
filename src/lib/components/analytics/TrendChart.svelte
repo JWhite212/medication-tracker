@@ -58,9 +58,10 @@
     <p class="text-text-muted mb-4 text-xs">
       {#if weekly}
         Each week's scheduled doses taken, in weeks counted from the first day shown. The line
-        breaks on weeks with nothing scheduled.
+        breaks on weeks with nothing scheduled. Today is left out until it is over.
       {:else}
-        Each day's scheduled doses taken. The line breaks on days with nothing scheduled.
+        Each day's scheduled doses taken. The line breaks on days with nothing scheduled, and today
+        is left out until it is over.
       {/if}
     </p>
     <div class="flex gap-2">

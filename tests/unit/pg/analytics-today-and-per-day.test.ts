@@ -458,6 +458,49 @@ describe("a range that has not started", () => {
   });
 });
 
+describe("today on the daily series", () => {
+  it("is drawn for its doses and scored for nothing", async () => {
+    // Three a day, the 08:00 one taken. Scored against the whole day this
+    // plotted 33% and dragged its week down; every dose logged moved it.
+    await seedThriceDaily("m1");
+    for (const time of ["08:00", "14:00", "20:00"]) {
+      await pgDb.seedDose({ medicationId: "m1", takenAt: nz("2026-08-20", time) });
+    }
+    await pgDb.seedDose({ medicationId: "m1", takenAt: nz(TODAY, "08:00") });
+
+    const series = await getDailyAdherenceSeries("u1", 7, TZ, range("2026-08-20", "2026-08-22"));
+
+    expect(series.map((p) => p.finished)).toEqual([true, false]);
+    expect(series[1]).toMatchObject({
+      date: TODAY,
+      doseCount: 1,
+      expected: 0,
+      expectedExact: 0,
+      credited: 0,
+      adherence: 0,
+      attributable: { credited: 0, expected: 0 },
+    });
+    // A gap on the daily trend, and nothing added to its week.
+    expect(bucketTrend(series).points.map((p) => p.value)).toEqual([100, null]);
+    expect(bucketTrend(series, 1).points.map((p) => p.value)).toEqual([100]);
+  });
+
+  it("follows the request's clock, not the query's", async () => {
+    vi.setSystemTime(nz("2026-08-22", "00:01"));
+    await seedThriceDaily("m1");
+
+    const series = await getDailyAdherenceSeries("u1", 7, TZ, {
+      from: nz("2026-08-20", "00:00"),
+      asOf: nz(TODAY, "23:59"),
+    });
+
+    expect(series.map((p) => [p.date, p.finished])).toEqual([
+      ["2026-08-20", true],
+      [TODAY, false],
+    ]);
+  });
+});
+
 describe("a sparse medication's dose does not pay for another's miss", () => {
   it("scores injection day on the daily tablet alone", async () => {
     // A daily tablet, missed, beside a weekly injection, taken. Pooled, the
@@ -656,7 +699,9 @@ describe("a preset's denominator across a DST change", () => {
       "2026-09-29",
       "2026-09-30",
     ]);
-    expect(series.map((p) => p.expectedExact)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+    // Seven finished days expecting one each; today, the 30th, expects
+    // nothing until it is over.
+    expect(series.map((p) => p.expectedExact)).toEqual([1, 1, 1, 1, 1, 1, 1, 0]);
   });
 
   it("fall back: seven days of 169 hours expect seven (America/New_York)", async () => {

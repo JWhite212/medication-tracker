@@ -224,10 +224,10 @@
       </div>
       {#if !detail.adherenceApplies}
         <p class="text-text-muted mt-2 text-xs">No scheduled doses in this period</p>
-      {:else if data.dailyAdherence.length > 1}
+      {:else if data.dailyAdherence.filter((d) => d.finished).length > 1}
         <div class="{NEUTRAL_TEXT} mt-2">
           <Sparkline
-            values={data.dailyAdherence.map((d) => d.adherence)}
+            values={data.dailyAdherence.filter((d) => d.finished).map((d) => d.adherence)}
             color="currentColor"
             height={28}
             ariaLabel="Daily adherence over period"

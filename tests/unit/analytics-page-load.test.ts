@@ -283,6 +283,10 @@ describe("analytics load: one preset boundary per request", () => {
       for (const call of [dailyCountsCalls[0], medStatsCalls[0], allMedStatsCalls[0]]) {
         expect(call.filter?.asOf).toEqual(NOW);
       }
+      // The previous window too: a range of just tomorrow has today as its
+      // previous period, and "is today finished" must have one answer.
+      expect(medStatsCalls[1].filter?.asOf).toEqual(NOW);
+      expect(dailyCountsCalls[1].filter?.asOf).toEqual(NOW);
     }
   });
 

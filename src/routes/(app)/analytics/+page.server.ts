@@ -46,6 +46,11 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
     ? { ...customRange, medicationIds, asOf }
     : { from: windowStart, medicationIds, asOf };
 
+  // The previous window gets the same clock. It usually ended long ago, but
+  // a range of just tomorrow has today as its previous period, and whether
+  // today is finished must be one answer for the whole page.
+  const previousFilter: AnalyticsFilter = { ...previousRange, medicationIds, asOf };
+
   const [
     dailyCounts,
     medStats,
@@ -73,11 +78,11 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
     getDoseStatusBreakdown(userId, period, timezone, analyticsFilter),
     getScheduleVariance(userId, period, timezone, analyticsFilter),
     getSchedulesForUser(userId),
-    getDailyDoseCounts(userId, period, timezone, { ...previousRange, medicationIds }),
-    getPerMedicationStats(userId, period, timezone, { ...previousRange, medicationIds }),
+    getDailyDoseCounts(userId, period, timezone, previousFilter),
+    getPerMedicationStats(userId, period, timezone, previousFilter),
     getPerMedicationStats(userId, period, timezone, analyticsFilter, { includeAsNeeded: true }),
     getDoseEvents(userId, period, timezone, analyticsFilter),
-    getDoseEvents(userId, period, timezone, { ...previousRange, medicationIds }),
+    getDoseEvents(userId, period, timezone, previousFilter),
     getInventoryEvents(userId, period, timezone, analyticsFilter),
     getMedicationFacts(userId, analyticsFilter),
   ]);

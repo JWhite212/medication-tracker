@@ -179,6 +179,37 @@ describe("buildInsights", () => {
     });
   });
 
+  it("reports no decline for a period that expected nothing yet", () => {
+    // from=to=today: nothing is expected of an unfinished day, so the average
+    // is 0 beside a previous 100. It read "declined 100%" under a headline
+    // showing a dash.
+    const insights = buildInsights({
+      ...baseInputs,
+      avgAdherence: 0,
+      prevAvgAdherence: 100,
+      medStats: [
+        { medicationName: "A", adherence: 0, expectedTotal: 0 },
+        { medicationName: "B", adherence: 0, expectedTotal: 0 },
+      ],
+    });
+    expect(insights.find((i) => i.id === "adherence-trend")).toBeUndefined();
+  });
+
+  it("still reports a real fall to 0% when doses were expected", () => {
+    const insights = buildInsights({
+      ...baseInputs,
+      avgAdherence: 0,
+      prevAvgAdherence: 100,
+      medStats: [
+        { medicationName: "A", adherence: 0, expectedTotal: 7 },
+        { medicationName: "B", adherence: 0, expectedTotal: 0 },
+      ],
+    });
+    expect(insights.find((i) => i.id === "adherence-trend")).toMatchObject({
+      text: expect.stringContaining("declined 100%"),
+    });
+  });
+
   it("does not emit adherence-trend when delta is below 5", () => {
     const insights = buildInsights({
       ...baseInputs,

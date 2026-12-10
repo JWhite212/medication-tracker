@@ -535,7 +535,7 @@ describe("the stock card when doses were returned", () => {
     const text = textOf(
       cardOf(page({ detail: { ...fullDetail, stock } }).doc, "Stock and refills"),
     );
-    expect(text).toContain("1 returned to stock by removed doses");
+    expect(text).toContain("1 returned to stock by dose changes");
     expect(text).not.toContain("taken from stock");
     expect(text).not.toMatch(/[-−]1/);
   });
@@ -732,5 +732,31 @@ describe("the side-effects card", () => {
     expect(textOf(severeOf(withSeverity(1).doc))).toBe("Severe 1");
     expect([...severeOf(withSeverity(0).doc).classList]).not.toContain(wrong);
     expect(withSeverity(0).html.match(STATUS_TOKEN) ?? []).toEqual([]);
+  });
+});
+
+describe("today, which is not finished", () => {
+  const today = seriesDay("2026-10-16", 0, 0, { doseCount: 1, finished: false });
+  const sparkOf = (dailyAdherence: unknown) =>
+    page({ dailyAdherence, detail: fullDetail }).doc.querySelector(
+      'svg[aria-label="Daily adherence over period"]',
+    );
+
+  it("is left off the headline adherence sparkline", () => {
+    const finished = [seriesDay("2026-10-14", 3, 1), seriesDay("2026-10-15", 3, 3)];
+    // With today on the end the line fell back to 0 for a day nobody has
+    // missed; it is the same line as the two finished days alone.
+    expect(sparkOf([...finished, today])!.innerHTML).toBe(sparkOf(finished)!.innerHTML);
+    // One finished day is not a line.
+    expect(sparkOf([finished[0], today])).toBeNull();
+  });
+
+  it("says under the trend that today is left out", () => {
+    const days = [seriesDay("2026-10-14", 3, 1), seriesDay("2026-10-15", 3, 3), today];
+    const card = cardOf(
+      page({ dailyAdherence: days, detail: fullDetail }).doc,
+      "Adherence over time",
+    );
+    expect(textOf(card)).toContain("today is left out until it is over");
   });
 });

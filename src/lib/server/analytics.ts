@@ -539,6 +539,11 @@ export async function getDoseStatusBreakdown(
 export type DailyAdherencePoint = {
   date: string;
   doseCount: number;
+  /**
+   * False for today. Its `doseCount` is real; every scored field is zero,
+   * because nothing is expected of a day until it is over.
+   */
+  finished: boolean;
   /** `expectedExact` rounded to one decimal, for display. */
   expected: number;
   /** The day's own credited-over-expected, a whole percent capped at 100. */
@@ -661,7 +666,8 @@ export async function getDailyAdherenceSeries(
     window.to && window.to.getTime() - 1 < now.getTime() ? new Date(window.to.getTime() - 1) : now;
   // A range that starts after today names no day yet. `Math.max(1, …)` used
   // to turn that into one point dated tomorrow, expecting a full day.
-  if (fromKey > formatter(now)) return [];
+  const todayKey = formatter(now);
+  if (fromKey > todayKey) return [];
   const span = Math.max(1, inclusiveDayCount(fromKey, formatter(lastInstant)));
 
   // Taken doses per day: the factual pooled count, and per medication for
@@ -698,8 +704,15 @@ export async function getDailyAdherenceSeries(
     let expectedPerDay = 0;
     let creditedTaken = 0;
     const attributable = { credited: 0, expected: 0 };
+    // Today is drawn for its doses and scored for nothing: an unfinished day
+    // has expected nothing yet, exactly as in `getPerMedicationStats`. Scored
+    // against the whole day's expectation, one of three doses taken by
+    // breakfast plotted 33% on the trend and pulled its week down, and every
+    // dose logged today moved a figure the headline holds still until
+    // tomorrow.
+    const finished = dateKey < todayKey;
     for (const m of expectedByMed) {
-      const expected = isActiveOn(day, m.startedAt, m.endsAt) ? m.onDay(dayOfWeek) : 0;
+      const expected = finished && isActiveOn(day, m.startedAt, m.endsAt) ? m.onDay(dayOfWeek) : 0;
       const cap = expected > 0 && expected < 1 ? 1 : expected;
       const credited = Math.min(takenByMed?.get(m.id) ?? 0, cap);
       expectedPerDay += expected;
@@ -720,6 +733,7 @@ export async function getDailyAdherenceSeries(
       doseCount,
       expected: Math.round(expectedPerDay * 10) / 10,
       adherence,
+      finished,
       ...point,
     });
   }
@@ -795,7 +809,12 @@ const DAY_LABEL_FULL = [
 export function buildInsights(input: InsightInputs): Insight[] {
   const out: Insight[] = [];
 
-  if (input.medStats.length >= 2 && input.prevAvgAdherence > 0) {
+  // Only when this period expected something. A range of just today expects
+  // nothing yet and averages to 0, which read "declined 100%" beside a
+  // headline showing a dash. A real 0% (doses expected, none taken) still
+  // reports.
+  const scoredNow = input.medStats.some((m) => m.expectedTotal > 0);
+  if (input.medStats.length >= 2 && input.prevAvgAdherence > 0 && scoredNow) {
     const delta = input.avgAdherence - input.prevAvgAdherence;
     if (Math.abs(delta) >= 5) {
       out.push({

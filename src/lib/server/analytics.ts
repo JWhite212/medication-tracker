@@ -1,9 +1,8 @@
-import { eq, and, gte, lte, sql, desc, inArray } from "drizzle-orm";
+import { eq, and, gte, lt, sql, desc, inArray } from "drizzle-orm";
 import { isSupportedTimezone } from "$lib/utils/timezones";
 import { db } from "$lib/server/db";
 import { doseLogs, medications } from "$lib/server/db/schema";
 import {
-  startOfDay,
   isoDayKey,
   isoDayKeyFormatter,
   inclusiveDayCount,
@@ -21,6 +20,11 @@ import {
 } from "$lib/server/analytics/status-breakdown";
 import { intervalDosesPerDay } from "$lib/utils/schedule-rate";
 import { REORDER_SOON } from "$lib/utils/dashboard-copy";
+import {
+  fixedTimeTargetsByMedication,
+  ON_TIME_MINUTES,
+  signedOffsetMinutes,
+} from "$lib/server/analytics/detail";
 
 /**
  * Expected doses per day for one medication — the single owner of that
@@ -68,6 +72,17 @@ function safeTz(timezone: string): ReturnType<typeof sql.raw> {
   return sql.raw(`'${tz}'`);
 }
 
+/**
+ * A half-open span of instants: `from` is the first instant inside it and
+ * `to` is the first instant AFTER it. Every reader compares `>= from` and
+ * `< to`. The analytics page and the PDF export both build theirs from civil
+ * days with `parseDayRangeParam`, whose `end` edge is the start of the next
+ * day, so the whole last day is inside whatever its length.
+ *
+ * `to` used to be inclusive. A range ending on a day then held only a dose
+ * at that day's first instant, and two adjacent ranges shared the instant
+ * between them, so a dose on it was counted in both.
+ */
 export interface DateRange {
   from?: Date;
   to?: Date;
@@ -103,6 +118,40 @@ export function resolveMedicationFilter(
  * silently demotes the join back to an inner one — the exact shape that
  * hid every medication with no doses in the window.
  */
+/**
+ * The first instant of a preset window: local midnight of the civil day
+ * `days` before today. Counted in day KEYS, never `now - days * 24h`, which
+ * lands on the neighbouring date within an hour of midnight whenever a DST
+ * transition lies in between.
+ *
+ * The one owner of that boundary. `resolveAnalyticsQuery` ends the previous
+ * window on this same instant, which is what makes the two periods adjacent:
+ * the previous window used to end at `now - days * 24h` while the current one
+ * began at that day's MIDNIGHT, so every dose in between was counted in both.
+ */
+export function presetWindowStart(days: number, timezone: string, now: Date = new Date()): Date {
+  const tz = isSupportedTimezone(timezone) ? timezone : "UTC";
+  return wallClockToInstant(shiftDayKey(isoDayKey(now, tz), -days), "00:00", tz);
+}
+
+export type AnalyticsWindow = { from: Date; to: Date | null };
+
+/**
+ * The instants an analytics window covers, as every query on the page reads
+ * them: `from` inclusive, `to` EXCLUSIVE (see `DateRange`). A custom range is
+ * `[from, to)`; a preset runs from `presetWindowStart` with no upper bound.
+ * Exported so a query on another table (the inventory ledger) covers the same
+ * span as the dose queries instead of restating it.
+ */
+export function analyticsWindow(
+  days: number,
+  timezone: string,
+  filter?: DateRange,
+): AnalyticsWindow {
+  if (filter?.from && filter?.to) return { from: filter.from, to: filter.to };
+  return { from: presetWindowStart(days, timezone), to: null };
+}
+
 function doseLogScope(
   userId: string,
   days: number,
@@ -115,17 +164,15 @@ function doseLogScope(
   if (filter?.medicationIds && filter.medicationIds.length > 0) {
     conditions.push(inArray(doseLogs.medicationId, filter.medicationIds));
   }
-  if (filter?.from && filter?.to) {
-    conditions.push(gte(doseLogs.takenAt, filter.from), lte(doseLogs.takenAt, filter.to));
-  } else {
-    conditions.push(
-      gte(doseLogs.takenAt, startOfDay(new Date(Date.now() - days * 86400000), timezone)),
-    );
-  }
+  const window = analyticsWindow(days, timezone, filter);
+  conditions.push(gte(doseLogs.takenAt, window.from));
+  // Exclusive: `to` is the start of the day after the last one admitted.
+  if (window.to) conditions.push(lt(doseLogs.takenAt, window.to));
   return conditions;
 }
 
-function buildDateFilters(
+/** Every dose-log predicate for a window, ANDed. See `doseLogScope`. */
+export function buildDateFilters(
   userId: string,
   days: number,
   timezone: string,
@@ -452,28 +499,22 @@ export async function getDailyAdherenceSeries(
     ),
   }));
 
-  const fromDate =
-    filter?.from && filter?.to
-      ? filter.from
-      : startOfDay(new Date(Date.now() - days * 86400000), timezone);
+  const window = analyticsWindow(days, timezone, filter);
 
   const tz = isSupportedTimezone(timezone) ? timezone : "UTC";
   // Day KEYS for the series, matched against the SQL `AT TIME ZONE`
   // grouping — isoDayKey, never preferences.dateFormat.
   const formatter = isoDayKeyFormatter(tz);
-  const fromKey = formatter(fromDate);
+  const fromKey = formatter(window.from);
 
-  // How many civil days the series names. An explicit range's bounds are
-  // both midnights, so their distance is a whole number of days (give or
-  // take one DST hour) and rounding it is exact. The preset ends at `now`,
-  // though, so the same division is `days` plus however much of today has
-  // elapsed: rounding it dropped today's bar before local noon and put it
-  // back after. The preset is counted in day KEYS instead, from the first
-  // day through today's key, so it always ends on today.
-  const span =
-    filter?.from && filter?.to
-      ? Math.max(1, Math.round((filter.to.getTime() - fromDate.getTime()) / 86400000))
-      : Math.max(1, inclusiveDayCount(fromKey, formatter(new Date())));
+  // How many civil days the series names, counted in day KEYS from the
+  // first day through the last one the window admits: the day holding its
+  // final instant (`to` is exclusive, so one millisecond before it), or
+  // today for a preset. Dividing the window's milliseconds by 24h instead
+  // dropped the last day of a custom range, whose doses the queries admit,
+  // and dropped today's bar from a preset before local noon.
+  const lastInstant = window.to ? new Date(window.to.getTime() - 1) : new Date();
+  const span = Math.max(1, inclusiveDayCount(fromKey, formatter(lastInstant)));
 
   // Taken doses per day: the factual pooled count, and per medication for
   // the capped adherence numerator.
@@ -576,6 +617,8 @@ export type InsightInputs = {
   topSideEffect: string | null;
   refillCriticalCount: number;
   streak: number;
+  /** Median minutes from the scheduled time (negative = early), if measured. */
+  timing?: { medianOffsetMinutes: number; sampleSize: number } | null;
 };
 
 const DAY_LABEL_FULL = [
@@ -670,6 +713,24 @@ export function buildInsights(input: InsightInputs): Insight[] {
     });
   }
 
+  // A statement of when doses were logged, never advice about when to take
+  // them. Below five doses a median says nothing, and inside the on-time
+  // band there is nothing to report.
+  if (
+    input.timing &&
+    input.timing.sampleSize >= 5 &&
+    Math.abs(input.timing.medianOffsetMinutes) > ON_TIME_MINUTES
+  ) {
+    const minutes = Math.abs(input.timing.medianOffsetMinutes);
+    out.push({
+      id: "timing-offset",
+      signal: "info",
+      text: `Doses are typically logged ${minutes} min ${
+        input.timing.medianOffsetMinutes > 0 ? "after" : "before"
+      } their scheduled time`,
+    });
+  }
+
   if (input.streak >= 3) {
     out.push({
       id: "streak",
@@ -706,23 +767,7 @@ export async function getScheduleVariance(
 
   const schedulesByMed = await getSchedulesForUser(userId);
 
-  // For each med, store fixed-time targets together with their
-  // daysOfWeek restriction (null = every day). At evaluation time we
-  // only consider targets whose daysOfWeek includes the dose's local
-  // weekday — otherwise a Mon-only schedule would match a Tue dose.
-  type FixedTarget = { minutes: number; daysOfWeek: number[] | null };
-  const fixedTimesByMed = new Map<string, FixedTarget[]>();
-  for (const [medId, schedules] of schedulesByMed) {
-    const targets: FixedTarget[] = [];
-    for (const s of schedules) {
-      if (s.scheduleKind !== "fixed_time" || !s.timeOfDay) continue;
-      const [hh, mm] = s.timeOfDay.split(":").map(Number);
-      if (!Number.isFinite(hh) || !Number.isFinite(mm)) continue;
-      const restrictedDays = s.daysOfWeek && s.daysOfWeek.length > 0 ? s.daysOfWeek : null;
-      targets.push({ minutes: hh * 60 + mm, daysOfWeek: restrictedDays });
-    }
-    if (targets.length > 0) fixedTimesByMed.set(medId, targets);
-  }
+  const fixedTimesByMed = fixedTimeTargetsByMedication(schedulesByMed);
 
   if (fixedTimesByMed.size === 0) return null;
 
@@ -756,15 +801,9 @@ export async function getScheduleVariance(
     const weekdayStr = parts.find((p) => p.type === "weekday")?.value ?? "";
     const weekday = weekdayMap[weekdayStr];
     if (!Number.isFinite(hour) || !Number.isFinite(minute) || weekday === undefined) continue;
-    const taken = hour * 60 + minute;
-    let best = Infinity;
-    for (const t of targets) {
-      if (t.daysOfWeek !== null && !t.daysOfWeek.includes(weekday)) continue;
-      const delta = Math.min(Math.abs(taken - t.minutes), 1440 - Math.abs(taken - t.minutes));
-      if (delta < best) best = delta;
-    }
-    if (best !== Infinity) {
-      total += best;
+    const offset = signedOffsetMinutes(hour * 60 + minute, weekday, targets);
+    if (offset !== null) {
+      total += Math.abs(offset);
       count++;
     }
   }

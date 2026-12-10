@@ -27,10 +27,11 @@ const MS_PER_DAY = 86_400_000;
  * A range can never be short by more than ONE transition: any further
  * spring-forward it spans is preceded by a fall-back that cancels it.
  *
- * The trailing millisecond is `lastIncludedInstant`'s — `export-pdf.ts` hands
- * the breakdown `to - 1ms` so its summary counts exactly the rows the dose
- * table beneath it lists. Tolerating exactly one millisecond is the same
- * statement as subtracting exactly one.
+ * The trailing millisecond is for a caller that passes the LAST INCLUDED
+ * instant (`to - 1ms`) instead of the exclusive end. No door does today: the
+ * analytics page and `export-pdf.ts` both hand over the half-open `[from, to)`
+ * their queries use. The PDF used to pass `to - 1ms`, and a plain truncation
+ * then scored its 30-day report as 29, so the millisecond stays.
  *
  * **The cost, stated plainly:** a partial overlap of 22 hours or more is
  * charged as a whole day. That is a re-widening of the defect this slack sits
@@ -40,7 +41,7 @@ const MS_PER_DAY = 86_400_000;
 const RANGE_SHORTFALL_TOLERANCE_MS = 2 * 60 * 60 * 1000 + 1;
 
 /**
- * Number of WHOLE days in the intersection of `[rangeFrom, rangeTo]` and
+ * Number of WHOLE days in the intersection of `[rangeFrom, rangeTo)` and
  * `[startedAt, endedAt ?? +Infinity]`. Returns 0 when the lifecycle
  * window does not overlap the range at all (e.g. a med added today
  * being asked about last week's adherence).
@@ -64,10 +65,9 @@ const RANGE_SHORTFALL_TOLERANCE_MS = 2 * 60 * 60 * 1000 + 1;
  * and only *tolerates* civil ones. `getDailyAdherenceSeries` genuinely counts
  * day keys via `isActiveOn`, so the two still part company on a lifecycle edge
  * falling mid-day. Converging them needs a shared civil-day counter and a
- * timezone in this module, and that in turn needs the two doors to agree
- * first on whether `rangeTo` is inclusive or exclusive — the PDF passes the
- * last included instant, the analytics page a UTC midnight, and in day-key
- * space that one-millisecond distinction disappears. Deliberately not this
+ * timezone in this module. The two doors now agree that `rangeTo` is the
+ * EXCLUSIVE end of a range of local midnights (a preset still passes `now`),
+ * which was the precondition; the counter itself is deliberately not this
  * change.
  */
 export function clampEffectiveDays(

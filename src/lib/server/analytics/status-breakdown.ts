@@ -41,6 +41,19 @@ export function calculateOveruse(taken: number, expected: number): number {
 }
 
 /**
+ * One medication's missed doses: what it expected, less what was taken or
+ * skipped, never below zero. The per-medication term the fold sums, exported
+ * so a per-medication view shows the same figure the breakdown adds up.
+ */
+export function missedFor(m: {
+  expectedTotal: number;
+  takenEvents: number;
+  skippedEvents: number;
+}): number {
+  return Math.max(0, m.expectedTotal - m.takenEvents - m.skippedEvents);
+}
+
+/**
  * User-level dose status breakdown — "expected but unresolved", aggregated
  * PER MEDICATION.
  *
@@ -83,7 +96,7 @@ export function foldDoseStatusBreakdown(
     takenQuantity += m.takenQuantity;
     skippedEvents += m.skippedEvents;
     expectedTotal += m.expectedTotal;
-    missedEvents += Math.max(0, m.expectedTotal - m.takenEvents - m.skippedEvents);
+    missedEvents += missedFor(m);
     creditedTaken += Math.min(m.takenEvents, m.expectedTotal);
     // The `expectedTotal > 0` guard is what keeps a PRN medication out of
     // the surplus: without it every as-needed dose reads as overuse, which

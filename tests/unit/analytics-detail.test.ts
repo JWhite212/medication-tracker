@@ -1,0 +1,526 @@
+import { describe, it, expect, vi } from "vitest";
+
+// detail.ts is pure. unusedDb throws if an import ever reaches the database.
+vi.mock("$lib/server/db", async () => (await import("./helpers/fake-db")).unusedDb);
+
+import {
+  adherenceByWeekday,
+  bucketIndexOf,
+  fixedTimeTargetsByMedication,
+  medicationDetails,
+  planBuckets,
+  recentActivity,
+  sideEffectTimeline,
+  signedOffsetMinutes,
+  skipsByWeekday,
+  stockHistory,
+  summariseRuns,
+  timingAgainstSchedule,
+  timingBucketOf,
+  weekGrid,
+  type DayPoint,
+  type DoseEvent,
+  type InventoryEvent,
+  type MedicationFact,
+  type MedicationStatRow,
+} from "$lib/server/analytics/detail";
+import { shiftDayKey } from "$lib/utils/time";
+
+let seq = 0;
+function dose(over: Partial<DoseEvent> & { takenAt: Date }): DoseEvent {
+  seq += 1;
+  return {
+    id: `d${seq}`,
+    medicationId: "m1",
+    quantity: 1,
+    status: "taken",
+    sideEffects: null,
+    ...over,
+  };
+}
+
+/** A day axis from `start`: one point per count, expecting `expected` a day. */
+function axis(start: string, counts: number[], expected = 1): DayPoint[] {
+  return counts.map((doseCount, i) => ({
+    date: shiftDayKey(start, i),
+    doseCount,
+    expected,
+    adherence: Math.min(100, Math.round((doseCount / Math.max(expected, 1)) * 100)),
+  }));
+}
+
+describe("summariseRuns", () => {
+  it("finds the longest run of dose days and names its dates", () => {
+    // 2026-06-01 is day 0. Dose days: 1,2 then 4,5,6 then 9.
+    const runs = summariseRuns(axis("2026-06-01", [0, 1, 1, 0, 2, 1, 1, 0, 0, 1]));
+    expect(runs.totalDays).toBe(10);
+    expect(runs.activeDays).toBe(6);
+    expect(runs.longestStreak).toEqual({ days: 3, fromKey: "2026-06-05", toKey: "2026-06-07" });
+  });
+
+  it("counts a break only between two dose days", () => {
+    // Three leading empty days, a two-day break, four trailing empty days.
+    // Only the two-day one sits between doses.
+    const runs = summariseRuns(axis("2026-06-01", [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0]));
+    expect(runs.longestBreak).toEqual({ days: 2, fromKey: "2026-06-05", toKey: "2026-06-06" });
+  });
+
+  it("reports no break when dose days are consecutive, and nothing for no doses", () => {
+    expect(summariseRuns(axis("2026-06-01", [0, 1, 1, 1, 0])).longestBreak).toBeNull();
+    expect(summariseRuns(axis("2026-06-01", [0, 0, 0]))).toEqual({
+      totalDays: 3,
+      activeDays: 0,
+      longestStreak: null,
+      longestBreak: null,
+    });
+  });
+
+  it("keeps the earlier of two equal runs", () => {
+    const runs = summariseRuns(axis("2026-06-01", [1, 1, 0, 1, 1]));
+    expect(runs.longestStreak?.fromKey).toBe("2026-06-01");
+  });
+});
+
+describe("adherenceByWeekday", () => {
+  it("averages each weekday over the days that expected a dose", () => {
+    // 2026-06-01 is a Monday. Two Mondays: 100% and 0%.
+    const series = axis("2026-06-01", [1, 1, 1, 1, 1, 1, 1, 0]);
+    const monday = adherenceByWeekday(series)[1];
+    expect(monday).toEqual({ dayOfWeek: 1, adherence: 50, days: 2 });
+    expect(adherenceByWeekday(series)[2]).toEqual({ dayOfWeek: 2, adherence: 100, days: 1 });
+  });
+
+  it("leaves a day that expected nothing out of the mean, and reads null with none", () => {
+    const series: DayPoint[] = [
+      { date: "2026-06-01", doseCount: 1, expected: 1, adherence: 100 },
+      // The series scores a day with nothing expected 0; it must not count.
+      { date: "2026-06-08", doseCount: 0, expected: 0, adherence: 0 },
+    ];
+    const byDay = adherenceByWeekday(series);
+    expect(byDay[1]).toEqual({ dayOfWeek: 1, adherence: 100, days: 1 });
+    expect(byDay[3]).toEqual({ dayOfWeek: 3, adherence: null, days: 0 });
+  });
+});
+
+describe("planBuckets and bucketIndexOf", () => {
+  it("draws up to 31 days one by one and anything longer by week", () => {
+    expect(planBuckets(axis("2026-06-01", Array(31).fill(0))).size).toBe(1);
+    const weekly = planBuckets(axis("2026-06-01", Array(32).fill(0)));
+    expect(weekly.size).toBe(7);
+    expect(weekly.starts).toEqual([
+      "2026-06-01",
+      "2026-06-08",
+      "2026-06-15",
+      "2026-06-22",
+      "2026-06-29",
+    ]);
+  });
+
+  it("places a day in its week and clamps a day outside the axis", () => {
+    const plan = planBuckets(axis("2026-06-01", Array(32).fill(0)));
+    expect(bucketIndexOf(plan, "2026-06-07")).toBe(0);
+    expect(bucketIndexOf(plan, "2026-06-08")).toBe(1);
+    expect(bucketIndexOf(plan, "2026-07-20")).toBe(4);
+    expect(bucketIndexOf(plan, "2026-05-20")).toBe(0);
+    expect(bucketIndexOf({ size: 1, starts: [] }, "2026-06-01")).toBeNull();
+  });
+});
+
+describe("weekGrid and skipsByWeekday", () => {
+  it("files a dose under its weekday and hour in the user's zone", () => {
+    // 23:30 UTC on Sunday 7 June is 00:30 on Monday 8 June in London (BST).
+    const events = [dose({ takenAt: new Date("2026-06-07T23:30:00Z") })];
+    expect(weekGrid(events, "Europe/London")[1][0]).toBe(1);
+    expect(weekGrid(events, "UTC")[0][23]).toBe(1);
+  });
+
+  it("counts taken doses only in the grid and skipped only in the skips", () => {
+    const events = [
+      dose({ takenAt: new Date("2026-06-08T08:00:00Z") }),
+      dose({ takenAt: new Date("2026-06-08T08:10:00Z"), status: "skipped" }),
+    ];
+    expect(weekGrid(events, "UTC")[1][8]).toBe(1);
+    expect(skipsByWeekday(events, "UTC")).toEqual([0, 1, 0, 0, 0, 0, 0]);
+  });
+});
+
+describe("signedOffsetMinutes", () => {
+  const at = (hh: number, mm: number) => hh * 60 + mm;
+
+  it("is negative early and positive late", () => {
+    const targets = [{ minutes: at(8, 0), daysOfWeek: null }];
+    expect(signedOffsetMinutes(at(7, 40), 1, targets)).toBe(-20);
+    expect(signedOffsetMinutes(at(8, 25), 1, targets)).toBe(25);
+  });
+
+  it("measures round midnight, not across the whole day", () => {
+    expect(signedOffsetMinutes(at(23, 50), 1, [{ minutes: at(0, 5), daysOfWeek: null }])).toBe(-15);
+    expect(signedOffsetMinutes(at(0, 10), 1, [{ minutes: at(23, 55), daysOfWeek: null }])).toBe(15);
+  });
+
+  it("takes the nearest target that applies on the dose's weekday", () => {
+    const targets = [
+      { minutes: at(8, 0), daysOfWeek: [1] },
+      { minutes: at(20, 0), daysOfWeek: null },
+    ];
+    // On a Tuesday the 08:00 slot does not exist, so 08:05 is measured against 20:00.
+    expect(signedOffsetMinutes(at(8, 5), 1, targets)).toBe(5);
+    expect(signedOffsetMinutes(at(8, 5), 2, targets)).toBe(-715);
+    expect(signedOffsetMinutes(at(8, 5), 2, [targets[0]])).toBeNull();
+  });
+});
+
+describe("timingBucketOf", () => {
+  it("puts each boundary in the bucket its label names", () => {
+    expect([-61, -60, -16, -15, 0, 15, 16, 60, 61].map(timingBucketOf)).toEqual([
+      "early-60",
+      "early",
+      "early",
+      "on-time",
+      "on-time",
+      "on-time",
+      "late",
+      "late",
+      "late-60",
+    ]);
+  });
+});
+
+describe("timingAgainstSchedule", () => {
+  const targets = fixedTimeTargetsByMedication(
+    new Map([
+      ["m1", [{ scheduleKind: "fixed_time", timeOfDay: "08:00", daysOfWeek: null }]],
+      ["m2", [{ scheduleKind: "interval", timeOfDay: null, daysOfWeek: null }]],
+    ]),
+  );
+
+  it("keeps only medications with a clock time", () => {
+    expect([...targets.keys()]).toEqual(["m1"]);
+  });
+
+  it("summarises taken doses of fixed-time medications", () => {
+    const events = [
+      dose({ takenAt: new Date("2026-06-08T08:05:00Z") }), // +5
+      dose({ takenAt: new Date("2026-06-09T08:40:00Z") }), // +40
+      dose({ takenAt: new Date("2026-06-10T06:30:00Z") }), // -90
+      dose({ takenAt: new Date("2026-06-10T08:00:00Z"), status: "skipped" }),
+      dose({ takenAt: new Date("2026-06-10T12:00:00Z"), medicationId: "m2" }),
+    ];
+    const timing = timingAgainstSchedule(events, targets, "UTC")!;
+    expect(timing.sampleSize).toBe(3);
+    expect(timing.medianOffsetMinutes).toBe(5);
+    expect(timing.onTimeCount).toBe(1);
+    expect(timing.buckets.map((b) => b.count)).toEqual([1, 0, 1, 1, 0]);
+    expect(timing.perMedication).toEqual({ m1: { sampleSize: 3, medianOffsetMinutes: 5 } });
+  });
+
+  it("reads the clock in the user's zone", () => {
+    // 07:00 UTC is 08:00 in London in June.
+    const events = [dose({ takenAt: new Date("2026-06-08T07:00:00Z") })];
+    expect(timingAgainstSchedule(events, targets, "Europe/London")!.medianOffsetMinutes).toBe(0);
+    expect(timingAgainstSchedule(events, targets, "UTC")!.medianOffsetMinutes).toBe(-60);
+  });
+
+  it("is null with no fixed-time medication or no matching dose", () => {
+    const events = [dose({ takenAt: new Date("2026-06-08T08:00:00Z"), medicationId: "m2" })];
+    expect(timingAgainstSchedule(events, targets, "UTC")).toBeNull();
+    expect(timingAgainstSchedule(events, new Map(), "UTC")).toBeNull();
+  });
+});
+
+describe("medicationDetails", () => {
+  const stat = (over: Partial<MedicationStatRow>): MedicationStatRow => ({
+    medicationId: "m1",
+    medicationName: "Ramipril",
+    colour: "#111111",
+    takenEvents: 0,
+    takenQuantity: 0,
+    skippedEvents: 0,
+    expectedTotal: 0,
+    adherence: 0,
+    ...over,
+  });
+  const plan = planBuckets(axis("2026-06-01", Array(7).fill(0)));
+
+  it("gives a scheduled medication its expectation, missed count and adherence", () => {
+    const [detail] = medicationDetails({
+      allStats: [
+        stat({
+          takenEvents: 4,
+          takenQuantity: 4,
+          skippedEvents: 1,
+          expectedTotal: 7,
+          adherence: 57.1,
+        }),
+      ],
+      scheduledIds: new Set(["m1"]),
+      archivedIds: new Set(),
+      events: [],
+      plan,
+      timing: null,
+      timezone: "UTC",
+    });
+    expect(detail.kind).toBe("scheduled");
+    expect(detail.expectedTotal).toBe(7);
+    // 7 expected, 4 taken, 1 skipped.
+    expect(detail.missedEvents).toBe(2);
+    expect(detail.adherence).toBe(57.1);
+  });
+
+  it("gives an as-needed medication no expectation, missed count or adherence", () => {
+    const [detail] = medicationDetails({
+      allStats: [stat({ takenEvents: 3, takenQuantity: 3 })],
+      scheduledIds: new Set(),
+      archivedIds: new Set(["m1"]),
+      events: [],
+      plan,
+      timing: null,
+      timezone: "UTC",
+    });
+    expect(detail.kind).toBe("as-needed");
+    expect(detail.isArchived).toBe(true);
+    expect([detail.expectedTotal, detail.missedEvents, detail.adherence]).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("derives days, gaps, side effects and the per-bucket series from taken doses", () => {
+    const events = [
+      dose({ takenAt: new Date("2026-06-03T09:00:00Z") }),
+      dose({ takenAt: new Date("2026-06-01T08:00:00Z") }),
+      dose({
+        takenAt: new Date("2026-06-01T20:00:00Z"),
+        sideEffects: [{ name: "Nausea", severity: "mild" }],
+      }),
+      dose({ takenAt: new Date("2026-06-02T08:00:00Z"), status: "skipped" }),
+      dose({ takenAt: new Date("2026-06-02T08:00:00Z"), medicationId: "other" }),
+    ];
+    const [detail] = medicationDetails({
+      allStats: [stat({ takenEvents: 3, takenQuantity: 3, skippedEvents: 1 })],
+      scheduledIds: new Set(),
+      archivedIds: new Set(),
+      events,
+      plan,
+      timing: {
+        sampleSize: 3,
+        medianOffsetMinutes: 0,
+        onTimeCount: 3,
+        buckets: [],
+        perMedication: { m1: { sampleSize: 3, medianOffsetMinutes: 12 } },
+      },
+      timezone: "UTC",
+    });
+    expect(detail.activeDays).toBe(2);
+    expect(detail.firstTakenAt).toEqual(new Date("2026-06-01T08:00:00Z"));
+    expect(detail.lastTakenAt).toEqual(new Date("2026-06-03T09:00:00Z"));
+    // Gaps of 12h and 37h between the three taken doses.
+    expect(detail.longestIntervalMs).toBe(37 * 3_600_000);
+    expect(detail.medianIntervalMs).toBe(24.5 * 3_600_000);
+    expect(detail.sideEffectCount).toBe(1);
+    expect(detail.spark).toEqual([2, 0, 1, 0, 0, 0, 0]);
+    expect(detail.timing).toEqual({ sampleSize: 3, medianOffsetMinutes: 12 });
+  });
+
+  it("omits a medication with nothing logged and nothing expected", () => {
+    const details = medicationDetails({
+      allStats: [stat({}), stat({ medicationId: "m2", expectedTotal: 5 })],
+      scheduledIds: new Set(["m1", "m2"]),
+      archivedIds: new Set(),
+      events: [],
+      plan,
+      timing: null,
+      timezone: "UTC",
+    });
+    expect(details.map((d) => d.medicationId)).toEqual(["m2"]);
+    expect(details[0].longestIntervalMs).toBeNull();
+  });
+});
+
+describe("sideEffectTimeline", () => {
+  it("counts effects on taken doses, by severity and by bucket", () => {
+    const plan = planBuckets(axis("2026-06-01", Array(3).fill(0)));
+    const events = [
+      dose({
+        takenAt: new Date("2026-06-01T08:00:00Z"),
+        sideEffects: [
+          { name: "Nausea", severity: "mild" },
+          { name: "Headache", severity: "severe" },
+        ],
+      }),
+      dose({ takenAt: new Date("2026-06-02T08:00:00Z"), sideEffects: [] }),
+      dose({ takenAt: new Date("2026-06-03T08:00:00Z") }),
+      dose({
+        takenAt: new Date("2026-06-03T09:00:00Z"),
+        status: "skipped",
+        sideEffects: [{ name: "Nausea", severity: "moderate" }],
+      }),
+    ];
+    expect(sideEffectTimeline(events, plan, "UTC")).toEqual({
+      takenDoses: 3,
+      dosesWithEffects: 1,
+      bySeverity: { mild: 1, moderate: 0, severe: 1 },
+      buckets: [
+        { start: "2026-06-01", total: 2, severe: 1 },
+        { start: "2026-06-02", total: 0, severe: 0 },
+        { start: "2026-06-03", total: 0, severe: 0 },
+      ],
+    });
+  });
+});
+
+const fact = (over: Partial<MedicationFact> = {}): MedicationFact => ({
+  id: "m1",
+  name: "Ramipril",
+  colour: "#111111",
+  isArchived: false,
+  startedAt: new Date("2025-01-01T00:00:00Z"),
+  archivedAt: null,
+  inventoryCount: 20,
+  ...over,
+});
+
+let ledgerSeq = 0;
+function ledger(over: Partial<InventoryEvent> & { createdAt: Date }): InventoryEvent {
+  ledgerSeq += 1;
+  return {
+    id: `e${ledgerSeq}`,
+    medicationId: "m1",
+    eventType: "dose_taken",
+    quantityChange: -1,
+    previousCount: null,
+    newCount: null,
+    ...over,
+  };
+}
+
+describe("stockHistory", () => {
+  it("totals refills, adjustments and net dose movement, and traces the level", () => {
+    const events = [
+      ledger({ createdAt: new Date("2026-06-01T08:00:00Z"), previousCount: 5, newCount: 4 }),
+      ledger({
+        createdAt: new Date("2026-06-02T08:00:00Z"),
+        eventType: "refill",
+        quantityChange: 30,
+        previousCount: 4,
+        newCount: 34,
+      }),
+      ledger({
+        createdAt: new Date("2026-06-03T08:00:00Z"),
+        eventType: "dose_deleted",
+        quantityChange: 1,
+        previousCount: 34,
+        newCount: 35,
+      }),
+      ledger({
+        createdAt: new Date("2026-06-04T08:00:00Z"),
+        eventType: "manual_adjustment",
+        quantityChange: -5,
+        previousCount: 35,
+        newCount: 30,
+      }),
+    ];
+    expect(stockHistory(events, [fact({ inventoryCount: 30 })])).toEqual([
+      {
+        medicationId: "m1",
+        medicationName: "Ramipril",
+        colour: "#111111",
+        currentCount: 30,
+        refills: 1,
+        refillUnits: 30,
+        lastRefillAt: new Date("2026-06-02T08:00:00Z"),
+        adjustments: 1,
+        // One dose taken, one deleted again: nothing net.
+        dosesDeducted: 0,
+        levels: [5, 4, 34, 35, 30],
+      },
+    ]);
+  });
+
+  it("lists a tracked medication with no ledger rows and skips an untracked one", () => {
+    const entries = stockHistory(
+      [],
+      [fact(), fact({ id: "m2", name: "Paracetamol", inventoryCount: null })],
+    );
+    expect(entries.map((e) => e.medicationId)).toEqual(["m1"]);
+    expect(entries[0].levels).toEqual([]);
+  });
+});
+
+describe("recentActivity", () => {
+  const window = { from: new Date("2026-06-01T00:00:00Z"), to: null };
+
+  it("merges doses, stock changes and lifecycle, newest first", () => {
+    const items = recentActivity({
+      events: [
+        dose({ id: "a", takenAt: new Date("2026-06-02T08:00:00Z"), quantity: 2 }),
+        dose({ id: "b", takenAt: new Date("2026-06-03T08:00:00Z"), status: "skipped" }),
+      ],
+      inventoryEvents: [
+        // Mirrors dose "a": the dose is already listed.
+        ledger({ id: "x", createdAt: new Date("2026-06-02T08:00:00Z") }),
+        ledger({
+          id: "y",
+          createdAt: new Date("2026-06-04T08:00:00Z"),
+          eventType: "refill",
+          quantityChange: 30,
+        }),
+      ],
+      facts: [
+        fact({
+          startedAt: new Date("2026-06-01T12:00:00Z"),
+          archivedAt: new Date("2026-06-05T12:00:00Z"),
+        }),
+      ],
+      window,
+    });
+    expect(items.map((i) => [i.id, i.kind, i.quantity])).toEqual([
+      ["archived:m1", "archived", null],
+      ["stock:y", "refill", 30],
+      ["dose:b", "skipped", null],
+      ["dose:a", "taken", 2],
+      ["started:m1", "started", null],
+    ]);
+  });
+
+  it("leaves out a lifecycle event outside the window and keeps only the newest", () => {
+    const events = Array.from({ length: 20 }, (_, i) =>
+      dose({ id: `n${i}`, takenAt: new Date(Date.UTC(2026, 5, 2, i)) }),
+    );
+    const items = recentActivity({
+      events,
+      inventoryEvents: [],
+      facts: [fact()],
+      window,
+      limit: 3,
+    });
+    expect(items.map((i) => i.id)).toEqual(["dose:n19", "dose:n18", "dose:n17"]);
+    // Started in 2025, before the window.
+    expect(recentActivity({ events: [], inventoryEvents: [], facts: [fact()], window })).toEqual(
+      [],
+    );
+  });
+
+  it("treats the window's end as exclusive, like the queries that fetched the rows", () => {
+    // A medication archived on the exact instant a custom range ends belongs
+    // to the day after it. One archived a millisecond earlier is inside.
+    const to = new Date("2026-06-11T00:00:00Z");
+    const bounded = { from: new Date("2026-06-01T00:00:00Z"), to };
+    const ids = (archivedAt: Date) =>
+      recentActivity({
+        events: [],
+        inventoryEvents: [],
+        facts: [fact({ archivedAt })],
+        window: bounded,
+      }).map((i) => i.id);
+
+    expect(ids(to)).toEqual([]);
+    expect(ids(new Date(to.getTime() - 1))).toEqual(["archived:m1"]);
+  });
+
+  it("drops a row whose medication is filtered out", () => {
+    const events = [dose({ takenAt: new Date("2026-06-02T08:00:00Z"), medicationId: "gone" })];
+    expect(recentActivity({ events, inventoryEvents: [], facts: [fact()], window })).toEqual([]);
+  });
+});

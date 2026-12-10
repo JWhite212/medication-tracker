@@ -122,14 +122,12 @@ export async function generateReport(
       })
       .from(medications)
       .where(eq(medications.userId, userId)),
-    // `to` is EXCLUSIVE (see parseDayRangeParam), but `doseLogScope` still
-    // bounds with `lte`. Passing the last included instant keeps this summary
-    // counting exactly the rows the table above it lists — otherwise a dose
-    // landing precisely on the bound appears in the headline figure and not in
-    // the log beneath it, which CSV import makes reachable (it stores a
-    // `00:00` row at local midnight, millisecond zero). Converging the two on
-    // one bound belongs with the analytics-window work, not here.
-    getDoseStatusBreakdown(userId, 0, timezone, { from, to: lastIncludedInstant(to) }),
+    // The same half-open `[from, to)` the table above is queried with:
+    // `doseLogScope` bounds with `lt`, so this summary counts exactly the rows
+    // the table lists. A dose precisely on the bound is in neither, which CSV
+    // import makes reachable (it stores a `00:00` row at local midnight,
+    // millisecond zero).
+    getDoseStatusBreakdown(userId, 0, timezone, { from, to }),
   ]);
 
   // Side-effect frequency aggregate

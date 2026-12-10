@@ -8,7 +8,13 @@ import {
   getDoseStatusBreakdown,
   getScheduleVariance,
   resolveMedicationFilter,
+  analyticsWindow,
 } from "$lib/server/analytics";
+import {
+  getDoseEvents,
+  getInventoryEvents,
+  getMedicationFacts,
+} from "$lib/server/analytics/events";
 import { getSchedulesForUser } from "$lib/server/schedules";
 import { getRefillForecast } from "$lib/server/inventory";
 import { getMedicationOptions } from "$lib/server/medications";
@@ -24,6 +30,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
   const { period, customRange, previousRange, fromParam, toParam } = resolveAnalyticsQuery(
     url.searchParams,
     preferences.heatmapPeriod,
+    timezone,
   );
 
   const medicationOptions = await getMedicationOptions(userId);
@@ -45,6 +52,11 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
     schedulesByMed,
     prevDailyCounts,
     prevMedStats,
+    allMedStats,
+    doseEvents,
+    prevDoseEvents,
+    inventoryEvents,
+    medicationFacts,
   ] = await Promise.all([
     getDailyDoseCounts(userId, period, timezone, analyticsFilter),
     getPerMedicationStats(userId, period, timezone, analyticsFilter),
@@ -57,6 +69,11 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
     getSchedulesForUser(userId),
     getDailyDoseCounts(userId, period, timezone, { ...previousRange, medicationIds }),
     getPerMedicationStats(userId, period, timezone, { ...previousRange, medicationIds }),
+    getPerMedicationStats(userId, period, timezone, analyticsFilter, { includeAsNeeded: true }),
+    getDoseEvents(userId, period, timezone, analyticsFilter),
+    getDoseEvents(userId, period, timezone, { ...previousRange, medicationIds }),
+    getInventoryEvents(userId, period, timezone, analyticsFilter),
+    getMedicationFacts(userId, analyticsFilter),
   ]);
 
   const refillForecast = await getRefillForecast(userId);
@@ -81,5 +98,11 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
     prevDailyCounts,
     prevMedStats,
     refillForecast,
+    allMedStats,
+    doseEvents,
+    prevDoseEvents,
+    inventoryEvents,
+    medicationFacts,
+    window: analyticsWindow(period, timezone, customRange),
   });
 };

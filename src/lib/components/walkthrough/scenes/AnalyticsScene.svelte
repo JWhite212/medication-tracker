@@ -8,6 +8,8 @@
     STATUS_BREAKDOWN_FILLS,
     statusBreakdownSegments,
   } from "$components/StatusBreakdownBar.svelte";
+  import { SECTION_LINK_LOOK } from "$components/analytics/SectionNav.svelte";
+  import { ANALYTICS_SECTIONS } from "$lib/utils/analytics-sections";
   import { toneClass } from "$lib/utils/status-tone";
   import {
     ADHERENCE_TRENDS,
@@ -101,6 +103,14 @@
         </div>
       {/each}
     </div>
+  </div>
+
+  <!-- SectionNav's row of jump links: the page's own list, drawn as spans.
+       The real row scrolls sideways; here it is clipped at the card's edge. -->
+  <div class="flex gap-2 overflow-hidden py-1" data-stage-sections>
+    {#each ANALYTICS_SECTIONS as section (section.id)}
+      <span class={SECTION_LINK_LOOK}>{section.label}</span>
+    {/each}
   </div>
 
   <div use:mark={"n.stats"} class="grid grid-cols-3 gap-4">

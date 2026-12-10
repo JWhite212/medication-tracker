@@ -7,6 +7,7 @@ import {
   composeAnalyticsPageData,
   type AnalyticsCompositionInputs,
 } from "$lib/server/analytics/page-data";
+import { emptyDetailInputs } from "./helpers/analytics-detail-fixture";
 
 type Stat = AnalyticsCompositionInputs["medStats"][number];
 
@@ -39,6 +40,7 @@ function compose(medStats: Stat[], prevMedStats: Stat[]) {
     prevDailyCounts: [],
     prevMedStats,
     refillForecast: [],
+    ...emptyDetailInputs,
   } as unknown as AnalyticsCompositionInputs);
 }
 

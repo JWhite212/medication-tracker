@@ -1,0 +1,106 @@
+/**
+ * Path generation for the analytics page's "Adherence over time" chart.
+ *
+ * Pure and separate from `TrendChart.svelte` so it is unit-testable, the same
+ * split as `buildSparklineShape`. It differs from the sparkline in two ways
+ * that are the point of having it:
+ *
+ * - **A fixed scale.** The sparkline stretches whatever range it is given
+ *   over its full height, which is right for a shape and wrong for a chart
+ *   with an axis: a week of 96–100% would draw the same cliff as 0–100%.
+ *   Here `min`/`max` are stated and a value keeps its place between them.
+ * - **Gaps.** A `null` is a day with nothing to measure (no dose was expected)
+ *   and the line breaks there rather than dropping to zero, which would draw
+ *   a day off as a day missed.
+ */
+
+export type TrendChartShape = {
+  /** One path per unbroken run of two or more values. */
+  lines: string[];
+  /** The same runs, closed down to the baseline. */
+  areas: string[];
+  /** A value with a gap on both sides has no line to belong to. */
+  dots: { x: number; y: number }[];
+};
+
+function round(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+export function buildTrendChartShape(
+  values: readonly (number | null)[],
+  width: number,
+  height: number,
+  { min = 0, max = 100, inset = 1 }: { min?: number; max?: number; inset?: number } = {},
+): TrendChartShape {
+  const shape: TrendChartShape = { lines: [], areas: [], dots: [] };
+  if (values.length === 0 || max <= min) return shape;
+
+  // One value sits in the middle; otherwise the first and last touch the edges.
+  const xOf = (i: number) =>
+    round(values.length === 1 ? width / 2 : (i * width) / (values.length - 1));
+  // `inset` keeps a stroke at the top or bottom value inside the box.
+  const yOf = (v: number) => {
+    const clamped = Math.min(max, Math.max(min, v));
+    return round(height - inset - ((clamped - min) / (max - min)) * (height - inset * 2));
+  };
+
+  let run: Array<readonly [number, number]> = [];
+  const flush = () => {
+    if (run.length === 1) {
+      shape.dots.push({ x: run[0][0], y: run[0][1] });
+    } else if (run.length > 1) {
+      const line = run.map(([x, y], i) => `${i === 0 ? "M" : "L"} ${x} ${y}`).join(" ");
+      shape.lines.push(line);
+      shape.areas.push(`${line} L ${run[run.length - 1][0]} ${height} L ${run[0][0]} ${height} Z`);
+    }
+    run = [];
+  };
+
+  values.forEach((value, i) => {
+    if (value === null || !Number.isFinite(value)) flush();
+    else run.push([xOf(i), yOf(value)] as const);
+  });
+  flush();
+
+  return shape;
+}
+
+/** Longest series drawn one point per day. Past it, days are pooled by week. */
+export const DAILY_TREND_LIMIT = 92;
+
+export type TrendPoint = { from: string; to: string; value: number | null };
+export type TrendPlan = { size: 1 | 7; points: TrendPoint[] };
+
+/**
+ * One point per day up to `DAILY_TREND_LIMIT` days, one per seven days beyond
+ * it: a year of daily points on a phone is a solid block, not a line.
+ *
+ * A week's value is weighted by what each day expected, so it is the week's
+ * own taken-over-expected and a day expecting one dose cannot outvote a day
+ * expecting three. A day expecting nothing adds nothing, and a week of such
+ * days is `null` (a gap), never 0%. Weeks count from the first day of the
+ * series, so the last one may be short.
+ */
+export function bucketTrend(
+  series: readonly { date: string; expected: number; adherence: number }[],
+  limit: number = DAILY_TREND_LIMIT,
+): TrendPlan {
+  const size = series.length > limit ? 7 : 1;
+  const points: TrendPoint[] = [];
+  for (let start = 0; start < series.length; start += size) {
+    const days = series.slice(start, start + size);
+    let expected = 0;
+    let credited = 0;
+    for (const day of days) {
+      expected += day.expected;
+      credited += day.adherence * day.expected;
+    }
+    points.push({
+      from: days[0].date,
+      to: days[days.length - 1].date,
+      value: expected > 0 ? Math.round(credited / expected) : null,
+    });
+  }
+  return { size, points };
+}

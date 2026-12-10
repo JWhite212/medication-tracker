@@ -8,9 +8,23 @@
   import MedicalDisclaimer from "$lib/components/MedicalDisclaimer.svelte";
   import MedicationFilterSelect from "$lib/components/MedicationFilterSelect.svelte";
   import Toggle from "$components/ui/Toggle.svelte";
+  import EmptyState from "$components/EmptyState.svelte";
+  import SectionNav from "$components/analytics/SectionNav.svelte";
+  import ComparisonCard from "$components/analytics/ComparisonCard.svelte";
+  import TrendChart from "$components/analytics/TrendChart.svelte";
+  import ConsistencyCard from "$components/analytics/ConsistencyCard.svelte";
+  import WeekGrid from "$components/analytics/WeekGrid.svelte";
+  import TimingCard from "$components/analytics/TimingCard.svelte";
+  import MedicationDetailList from "$components/analytics/MedicationDetailList.svelte";
+  import AsNeededCard from "$components/analytics/AsNeededCard.svelte";
+  import StockCard from "$components/analytics/StockCard.svelte";
+  import ActivityTimeline from "$components/analytics/ActivityTimeline.svelte";
   import { goto } from "$app/navigation";
-  import { toneClass } from "$lib/utils/status-tone";
-  import { formatUserDate, type DateFormat } from "$lib/utils/time";
+  import { toneClass, toneOf } from "$lib/utils/status-tone";
+  import { SEVERITY } from "$lib/utils/side-effect-severity";
+  import { dayKeyLabel, plural } from "$lib/utils/analytics-format";
+  import { ANALYTICS_SECTIONS, type AnalyticsSectionId } from "$lib/utils/analytics-sections";
+  import { formatUserDate, type DateFormat, type TimeFormat } from "$lib/utils/time";
 
   let { data } = $props();
 
@@ -78,6 +92,47 @@
     goto(url.toString(), { invalidateAll: true, keepFocus: true, noScroll: true });
   }
 
+  const detail = $derived(data.detail);
+  const dateFormat = $derived(data.preferences.dateFormat as DateFormat);
+  const timeFormat = $derived(data.preferences.timeFormat as TimeFormat);
+  // With no medication at all there is nothing for the detail sections to
+  // describe, and a table of zeros would only bury the prompt to add one.
+  const hasMedications = $derived(data.medications.length > 0);
+
+  const severities = $derived(
+    (["mild", "moderate", "severe"] as const).map((key) => ({
+      key,
+      word: SEVERITY[key].word,
+      count: detail.sideEffects.bySeverity[key],
+      // Severe is the one grade that reads as something gone wrong, and only
+      // when there is one: a "Severe 0" stays in the neutral ink.
+      ink:
+        detail.sideEffects.bySeverity[key] > 0
+          ? toneClass(toneOf(SEVERITY[key].status), "text")
+          : NEUTRAL_TEXT,
+    })),
+  );
+  const effectBuckets = $derived(detail.sideEffects.buckets);
+  const maxEffectBucket = $derived(Math.max(...effectBuckets.map((b) => b.total), 1));
+
+  // Which jump links to offer. Each condition is the one its section renders
+  // on, so no link points at a section that is not there.
+  const shown = $derived<Record<AnalyticsSectionId, boolean>>({
+    activity: true,
+    adherence: true,
+    compare: hasMedications,
+    trend: hasMedications && data.dailyAdherence.filter((d) => d.expected > 0).length > 1,
+    consistency: hasMedications && detail.runs.totalDays > 0,
+    patterns: true,
+    timing: hasMedications && detail.timing !== null,
+    medications: detail.medications.length > 0,
+    "as-needed": detail.asNeeded.length > 0,
+    "side-effects": data.sideEffects.frequency.length > 0,
+    stock: detail.stock.length > 0,
+    recent: detail.activity.length > 0,
+  });
+  const sections = $derived(ANALYTICS_SECTIONS.filter((section) => shown[section.id]));
+
   function setMedFilter(ids: string[]) {
     const url = new URL(window.location.href);
     url.searchParams.delete("med");
@@ -135,25 +190,39 @@
     </div>
   </div>
 
+  <SectionNav {sections} />
+
+  {#if !hasMedications}
+    <EmptyState
+      title="Nothing to analyse yet"
+      body="Add a medication and log a dose. This page fills in as your history builds up."
+      action={{ href: "/medications/new", label: "Add a medication" }}
+    />
+  {/if}
+
   <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:gap-4">
     <GlassCard class="animate-fade-in-up text-center" style="animation-delay: 0ms">
       <p class="text-text-primary text-3xl font-bold">{data.streak}</p>
       <p class="text-text-secondary mt-1 text-sm">Day Streak</p>
     </GlassCard>
     <GlassCard class="animate-fade-in-up text-center" style="animation-delay: 80ms">
+      <!-- A dash, not 0%, when nothing was scheduled: an as-needed-only
+           account has no adherence to average. -->
       <p class="text-text-primary text-3xl font-bold">
-        {data.avgAdherence}%
+        {detail.adherenceApplies ? `${data.avgAdherence}%` : "—"}
       </p>
       <div class="mt-1 flex items-center justify-center gap-1.5">
         <span class="text-text-secondary text-sm">Avg Adherence</span>
-        {#if data.trends.adherence.direction !== "flat"}
+        {#if detail.adherenceApplies && data.trends.adherence.direction !== "flat"}
           <span class="text-xs {NEUTRAL_TEXT}">
             {data.trends.adherence.direction === "up" ? "\u2191" : "\u2193"}{data.trends.adherence
               .percent}%
           </span>
         {/if}
       </div>
-      {#if data.dailyAdherence.length > 1}
+      {#if !detail.adherenceApplies}
+        <p class="text-text-muted mt-2 text-xs">No scheduled doses in this period</p>
+      {:else if data.dailyAdherence.length > 1}
         <div class="{NEUTRAL_TEXT} mt-2">
           <Sparkline
             values={data.dailyAdherence.map((d) => d.adherence)}
@@ -190,7 +259,7 @@
   </div>
 
   <GlassCard>
-    <h2 class="mb-4 text-lg font-semibold">
+    <h2 id="activity" class="mb-4 scroll-mt-6 text-lg font-semibold">
       Activity ({range ? windowLabel : `last ${windowLabel}`})
     </h2>
     <Heatmap
@@ -198,16 +267,21 @@
       days={range ? range.days : data.period}
       endKey={range?.toKey}
       timezone={data.user.timezone}
-      dateFormat={data.preferences.dateFormat as DateFormat}
+      {dateFormat}
     />
   </GlassCard>
 
   <GlassCard>
-    <h2 class="mb-4 text-lg font-semibold">
+    <h2 id="adherence" class="mb-4 scroll-mt-6 text-lg font-semibold">
       Per-Medication Adherence ({windowLabel})
     </h2>
     {#if data.medStats.length > 0}
       <AdherenceChart stats={data.medStats} trends={data.trends.perMedication} />
+    {:else if detail.asNeeded.length > 0}
+      <p class="text-text-secondary">
+        Only as-needed medications here, and they have no schedule to measure against. Their use is
+        under <a href="#as-needed" class="text-accent-ink underline">As-needed use</a>.
+      </p>
     {:else}
       <p class="text-text-secondary">No data yet</p>
     {/if}
@@ -220,8 +294,28 @@
     expectedTotal={data.statusBreakdown.expectedTotal}
   />
 
+  {#if hasMedications}
+    <ComparisonCard
+      id="compare"
+      rows={detail.comparison}
+      hasPrevious={detail.hasPrevious}
+      currentLabel={range ? "This range" : "This period"}
+    />
+
+    <TrendChart id="trend" series={data.dailyAdherence} {dateFormat} />
+
+    <ConsistencyCard
+      id="consistency"
+      streak={data.streak}
+      runs={detail.runs}
+      weekdayAdherence={detail.weekdayAdherence}
+      skipsByWeekday={detail.skipsByWeekday}
+      {dateFormat}
+    />
+  {/if}
+
   <GlassCard>
-    <h2 class="mb-4 text-lg font-semibold">Day of Week Distribution</h2>
+    <h2 id="patterns" class="mb-4 scroll-mt-6 text-lg font-semibold">Day of Week Distribution</h2>
     <div class="overflow-x-auto">
       <div class="flex h-32 gap-2" style="min-width: 20rem">
         {#each Array.from({ length: 7 }, (_, i) => i) as dow}
@@ -288,9 +382,40 @@
     </div>
   </GlassCard>
 
+  <WeekGrid id="week" grid={detail.weekGrid} />
+
+  {#if hasMedications}
+    <TimingCard id="timing" timing={detail.timing} />
+  {/if}
+
+  <MedicationDetailList
+    id="medications"
+    medications={detail.medications}
+    bucketDays={detail.bucketDays}
+    timezone={data.user.timezone}
+    {dateFormat}
+    {timeFormat}
+  />
+
+  <AsNeededCard
+    id="as-needed"
+    usage={detail.asNeeded}
+    bucketDays={detail.bucketDays}
+    hasPrevious={detail.hasPrevious}
+  />
+
   {#if data.sideEffects.frequency.length > 0}
     <GlassCard>
-      <h2 class="mb-4 text-lg font-semibold">Side Effects</h2>
+      <h2 id="side-effects" class="mb-1 scroll-mt-6 text-lg font-semibold">Side Effects</h2>
+      <p class="text-text-muted text-xs">
+        {detail.sideEffects.dosesWithEffects} of {plural(detail.sideEffects.takenDoses, "dose")} had a
+        side effect logged.
+      </p>
+      <p class="mt-1 mb-4 flex flex-wrap gap-x-3 text-xs">
+        {#each severities as severity (severity.key)}
+          <span class="whitespace-nowrap {severity.ink}">{severity.word} {severity.count}</span>
+        {/each}
+      </p>
       <div class="space-y-2">
         {#each data.sideEffects.frequency as effect}
           {@const maxCount = data.sideEffects.frequency[0].count}
@@ -324,6 +449,44 @@
           {/each}
         </div>
       {/if}
+
+      {#if effectBuckets.length > 1}
+        <h3 class="text-text-secondary mt-6 mb-2 text-sm font-medium">
+          Per {detail.bucketDays === 7 ? "week" : "day"}
+        </h3>
+        <div class="flex h-20 gap-px">
+          {#each effectBuckets as bucket (bucket.start)}
+            <div class="flex h-full flex-1 flex-col justify-end">
+              <div
+                role="img"
+                aria-label="{detail.bucketDays === 7 ? 'Week of ' : ''}{dayKeyLabel(
+                  bucket.start,
+                  dateFormat,
+                )}: {plural(bucket.total, 'side effect')}{bucket.severe > 0
+                  ? `, ${bucket.severe} severe`
+                  : ''}"
+                class="w-full rounded-t {toneClass('neutral', 'bar')}"
+                style="height: {(bucket.total / maxEffectBucket) * 100}%"
+                title="{dayKeyLabel(bucket.start, dateFormat)}: {bucket.total}"
+              ></div>
+            </div>
+          {/each}
+        </div>
+        <div class="text-text-muted mt-1 flex justify-between text-[10px]" aria-hidden="true">
+          <span>{dayKeyLabel(effectBuckets[0].start, dateFormat)}</span>
+          <span>{dayKeyLabel(effectBuckets[effectBuckets.length - 1].start, dateFormat)}</span>
+        </div>
+      {/if}
     </GlassCard>
   {/if}
+
+  <StockCard id="stock" stock={detail.stock} timezone={data.user.timezone} {dateFormat} />
+
+  <ActivityTimeline
+    id="recent"
+    activity={detail.activity}
+    timezone={data.user.timezone}
+    {dateFormat}
+    {timeFormat}
+  />
 </div>

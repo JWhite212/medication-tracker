@@ -10,6 +10,7 @@ import Page from "../../src/routes/(app)/analytics/+page.svelte";
 import { ssrDocument } from "./helpers/axe-ssr";
 import { textOf } from "./helpers/dom-names";
 import { preferencesFixture } from "./helpers/preferences-fixture";
+import { emptyDetail } from "./helpers/analytics-detail-fixture";
 
 /**
  * With a custom From/To range the page must describe THAT range: no preset
@@ -56,6 +57,7 @@ function pageFor(dateFormat: string) {
     scheduledHours: [],
     scheduleVariance: null,
     sideEffects: { frequency: [], byMedication: [] },
+    detail: emptyDetail,
   } as unknown as ComponentProps<typeof Page>["data"];
   return ssrDocument(render(Page, { props: { data } }).body);
 }

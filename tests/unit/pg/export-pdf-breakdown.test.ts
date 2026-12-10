@@ -58,7 +58,7 @@ const LONG_AGO = new Date("2026-01-01T00:00:00Z");
 
 // The window the export route hands in: `to` is the EXCLUSIVE start of the
 // day after the last requested one (parseDayRangeParam), so 1–30 August is
-// thirty days. `export-pdf.ts` passes the breakdown `to - 1ms`.
+// thirty days. `export-pdf.ts` passes the breakdown the same exclusive bound.
 const FROM = new Date("2026-08-01T00:00:00Z");
 const TO = new Date("2026-08-31T00:00:00Z");
 

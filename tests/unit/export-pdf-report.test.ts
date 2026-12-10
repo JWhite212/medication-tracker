@@ -178,8 +178,8 @@ describe("generateReport — dose log rendering", () => {
 
 describe("generateReport — the reporting period it claims to cover", () => {
   // `to` is the EXCLUSIVE start of the day after the requested end (see
-  // parseDayRangeParam), so both the banner and the summary query have to
-  // step back off it. This is a document a user hands to a clinician.
+  // parseDayRangeParam), so the banner has to step back off it and the
+  // summary query has to treat it as exclusive. This is a document a user hands to a clinician.
   const from = new Date("2026-04-01T00:00:00Z");
   const to = new Date("2026-05-01T00:00:00Z"); // exclusive: covers 1–30 April
 
@@ -193,15 +193,15 @@ describe("generateReport — the reporting period it claims to cover", () => {
   });
 
   it("bounds the summary at the same instant as the dose table", async () => {
-    // `doseLogScope` still compares with `lte` while the table's own query
-    // moved to `lt`. Handing both the raw exclusive bound would count a dose
-    // landing exactly on it in the headline figure and omit it from the log
-    // beneath — reachable, because CSV import stores a `00:00` row at exactly
-    // local midnight.
+    // The table's query and `doseLogScope` both compare with `lt`, so the
+    // summary is handed the same exclusive bound. A dose landing exactly on it
+    // is in neither — reachable, because CSV import stores a `00:00` row at
+    // exactly local midnight. `tests/unit/pg/export-pdf-breakdown.test.ts`
+    // runs the real predicate.
     await generateReport("user_1", "UTC", from, to, undefined, "24h", "DD/MM/YYYY");
 
     expect(breakdownCalls).toHaveLength(1);
     expect(breakdownCalls[0].from).toEqual(from);
-    expect(breakdownCalls[0].to!.getTime()).toBe(to.getTime() - 1);
+    expect(breakdownCalls[0].to).toEqual(to);
   });
 });

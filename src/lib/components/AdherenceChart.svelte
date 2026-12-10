@@ -1,5 +1,12 @@
 <script lang="ts">
   import { toneClass } from "$lib/utils/status-tone";
+  import { plural } from "$lib/utils/analytics-format";
+
+  // The percentage is scored on finished days only (`getPerMedicationStats`:
+  // `scoredTakenEvents` over `expectedTotal`), so the fraction under it is
+  // that same pair. It used to print the factual `doseCount`, which includes
+  // today's doses: "0% · 1 / 6 doses", and "0% · 2 / 0 doses" on a range of
+  // just today. Today's doses are named beside it instead of inside it.
 
   let {
     stats,
@@ -12,6 +19,8 @@
       adherence: number;
       doseCount: number;
       expectedTotal: number;
+      /** Doses inside the days `expectedTotal` charges. Absent: `doseCount`. */
+      scoredTakenEvents?: number;
     }[];
     trends?: {
       medicationId: string;
@@ -27,6 +36,9 @@
 <div class="space-y-3">
   {#each stats as stat}
     {@const trend = getTrend(stat.medicationId)}
+    {@const scored = stat.scoredTakenEvents ?? stat.doseCount}
+    {@const today = stat.doseCount - scored}
+    {@const measured = stat.expectedTotal > 0}
     <div class="space-y-1">
       <div class="flex items-center justify-between text-sm">
         <div class="flex items-center gap-2">
@@ -34,8 +46,8 @@
           <span class="font-medium">{stat.medicationName}</span>
         </div>
         <div class="flex items-center gap-1.5">
-          <span class="text-text-secondary">{stat.adherence}%</span>
-          {#if trend && trend.direction !== "flat"}
+          <span class="text-text-secondary">{measured ? `${stat.adherence}%` : "\u2014"}</span>
+          {#if measured && trend && trend.direction !== "flat"}
             <span class="text-xs {toneClass('neutral', 'text')}">
               {trend.direction === "up" ? "\u2191" : "\u2193"}{trend.percent}%
             </span>
@@ -45,11 +57,19 @@
       <div class="bg-glass h-2 overflow-hidden rounded-full">
         <div
           class="h-full rounded-full transition-all duration-500"
-          style="width: {Math.min(stat.adherence, 100)}%; background-color: {stat.colour}"
+          style="width: {measured
+            ? Math.min(stat.adherence, 100)
+            : 0}%; background-color: {stat.colour}"
         ></div>
       </div>
       <p class="text-text-muted text-xs">
-        {stat.doseCount} / {stat.expectedTotal} doses
+        {#if measured}
+          {scored} / {stat.expectedTotal} doses{today > 0 ? ` · ${today} more today` : ""}
+        {:else}
+          Nothing scheduled yet in this period{stat.doseCount > 0
+            ? ` · ${plural(stat.doseCount, "dose")} taken`
+            : ""}
+        {/if}
       </p>
     </div>
   {/each}

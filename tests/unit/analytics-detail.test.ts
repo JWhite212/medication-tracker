@@ -238,6 +238,28 @@ describe("signedOffsetMinutes", () => {
     expect(signedOffsetMinutes(at(8, 5), 2, targets)).toBe(-715);
     expect(signedOffsetMinutes(at(8, 5), 2, [targets[0]])).toBeNull();
   });
+
+  it("reaches a slot on the neighbouring weekday across midnight", () => {
+    const mondayOnly = [{ minutes: at(0, 5), daysOfWeek: [1] }];
+    // Sunday 23:50 is 15 minutes early for Monday's 00:05.
+    expect(signedOffsetMinutes(at(23, 50), 0, mondayOnly)).toBe(-15);
+    const sundayOnly = [{ minutes: at(23, 55), daysOfWeek: [0] }];
+    // Monday 00:10 is 15 minutes late for Sunday's 23:55.
+    expect(signedOffsetMinutes(at(0, 10), 1, sundayOnly)).toBe(15);
+  });
+
+  it("does not wrap to a neighbouring day the slot does not run on", () => {
+    const mondayOnly = [{ minutes: at(0, 5), daysOfWeek: [1] }];
+    // Monday 23:50: Tuesday has no 00:05, and Monday's own was 23h45 ago.
+    expect(signedOffsetMinutes(at(23, 50), 1, mondayOnly)).toBeNull();
+    // Saturday 23:50 is two days from the slot.
+    expect(signedOffsetMinutes(at(23, 50), 6, mondayOnly)).toBeNull();
+  });
+
+  it("keeps the same-day sign on an exact twelve-hour tie", () => {
+    expect(signedOffsetMinutes(at(20, 0), 3, [{ minutes: at(8, 0), daysOfWeek: null }])).toBe(720);
+    expect(signedOffsetMinutes(at(8, 0), 3, [{ minutes: at(20, 0), daysOfWeek: null }])).toBe(-720);
+  });
 });
 
 describe("timingBucketOf", () => {
@@ -289,6 +311,19 @@ describe("timingAgainstSchedule", () => {
     const events = [dose({ takenAt: new Date("2026-06-08T07:00:00Z") })];
     expect(timingAgainstSchedule(events, targets, "Europe/London")!.medianOffsetMinutes).toBe(0);
     expect(timingAgainstSchedule(events, targets, "UTC")!.medianOffsetMinutes).toBe(-60);
+  });
+
+  it("counts a dose late on the evening before a one-day slot, in the user's zone", () => {
+    const mondayOnly = fixedTimeTargetsByMedication(
+      new Map([["m1", [{ scheduleKind: "fixed_time", timeOfDay: "00:05", daysOfWeek: [1] }]]]),
+    );
+    // 2026-06-07 11:50 UTC is Sunday 23:50 in Auckland (UTC+12 in June), and
+    // still Sunday morning in UTC, where the Monday slot is out of reach.
+    const events = [dose({ takenAt: new Date("2026-06-07T11:50:00Z") })];
+    const timing = timingAgainstSchedule(events, mondayOnly, "Pacific/Auckland")!;
+    expect(timing.sampleSize).toBe(1);
+    expect(timing.medianOffsetMinutes).toBe(-15);
+    expect(timingAgainstSchedule(events, mondayOnly, "UTC")).toBeNull();
   });
 
   it("is null with no fixed-time medication or no matching dose", () => {
@@ -446,6 +481,7 @@ const fact = (over: Partial<MedicationFact> = {}): MedicationFact => ({
   colour: "#111111",
   isArchived: false,
   startedAt: new Date("2025-01-01T00:00:00Z"),
+  endedAt: null,
   archivedAt: null,
   inventoryCount: 20,
   ...over,
@@ -466,6 +502,8 @@ function ledger(over: Partial<InventoryEvent> & { createdAt: Date }): InventoryE
 }
 
 describe("stockHistory", () => {
+  const WINDOW_START = new Date("2026-06-01T00:00:00Z");
+
   it("totals refills, adjustments and net dose movement, and traces the level", () => {
     const events = [
       ledger({ createdAt: new Date("2026-06-01T08:00:00Z"), previousCount: 5, newCount: 4 }),
@@ -491,7 +529,7 @@ describe("stockHistory", () => {
         newCount: 30,
       }),
     ];
-    expect(stockHistory(events, [fact({ inventoryCount: 30 })])).toEqual([
+    expect(stockHistory(events, [fact({ inventoryCount: 30 })], WINDOW_START)).toEqual([
       {
         medicationId: "m1",
         medicationName: "Ramipril",
@@ -512,9 +550,58 @@ describe("stockHistory", () => {
     const entries = stockHistory(
       [],
       [fact(), fact({ id: "m2", name: "Paracetamol", inventoryCount: null })],
+      WINDOW_START,
     );
     expect(entries.map((e) => e.medicationId)).toEqual(["m1"]);
     expect(entries[0].levels).toEqual([]);
+  });
+
+  it("reports a net return as negative when a dose from before the window is removed in it", () => {
+    const events = [
+      ledger({
+        createdAt: new Date("2026-06-03T08:00:00Z"),
+        eventType: "dose_deleted",
+        quantityChange: 1,
+        previousCount: 20,
+        newCount: 21,
+      }),
+    ];
+    expect(
+      stockHistory(events, [fact({ inventoryCount: 21 })], WINDOW_START)[0].dosesDeducted,
+    ).toBe(-1);
+  });
+
+  it("leaves out a medication that stopped before the window and has no ledger row in it", () => {
+    const before = new Date(WINDOW_START.getTime() - 1);
+    const facts = [
+      fact({ id: "archived", isArchived: true, archivedAt: before }),
+      // `endedAt` arrives by import or the API and closes the lifecycle too.
+      fact({ id: "ended", endedAt: before }),
+      // Whichever comes first: ended long ago, archived only yesterday.
+      fact({ id: "both", endedAt: before, archivedAt: new Date("2026-06-05T00:00:00Z") }),
+      fact({ id: "stopped-at-start", archivedAt: WINDOW_START }),
+      fact({ id: "stopped-inside", archivedAt: new Date("2026-06-05T00:00:00Z") }),
+      fact({ id: "running" }),
+    ];
+    expect(stockHistory([], facts, WINDOW_START).map((e) => e.medicationId)).toEqual([
+      "stopped-at-start",
+      "stopped-inside",
+      "running",
+    ]);
+  });
+
+  it("keeps a long-stopped medication that has a ledger row in the window", () => {
+    const facts = [fact({ isArchived: true, archivedAt: new Date("2025-06-01T00:00:00Z") })];
+    const events = [
+      ledger({
+        createdAt: new Date("2026-06-03T08:00:00Z"),
+        eventType: "manual_adjustment",
+        quantityChange: -20,
+        previousCount: 20,
+        newCount: 0,
+      }),
+    ];
+    expect(stockHistory(events, facts, WINDOW_START).map((e) => e.medicationId)).toEqual(["m1"]);
   });
 });
 

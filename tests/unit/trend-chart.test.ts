@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { bucketTrend, buildTrendChartShape, DAILY_TREND_LIMIT } from "$lib/utils/trend-chart";
+import {
+  bucketTrend,
+  buildTrendChartShape,
+  DAILY_TREND_LIMIT,
+  measuredTrendValues,
+  trendIsDrawn,
+  trendSpansYears,
+} from "$lib/utils/trend-chart";
 
 describe("buildTrendChartShape", () => {
   it("places values on a fixed 0-100 scale, not the range it is given", () => {
@@ -114,5 +121,42 @@ describe("bucketTrend", () => {
 
   it("returns no points for an empty series", () => {
     expect(bucketTrend([])).toEqual({ size: 1, points: [] });
+  });
+});
+
+describe("trendIsDrawn", () => {
+  const key = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+  const series = (length: number, expecting: number[]) =>
+    Array.from({ length }, (_, i) => ({
+      date: key(i),
+      credited: expecting.includes(i) ? 1 : 0,
+      expectedExact: expecting.includes(i) ? 1 : 0,
+    }));
+
+  it("needs two measured points, which daily is two days expecting a dose", () => {
+    expect(trendIsDrawn(bucketTrend(series(30, [3])))).toBe(false);
+    expect(trendIsDrawn(bucketTrend(series(30, [3, 4])))).toBe(true);
+  });
+
+  it("counts weeks, not days, once the series is pooled", () => {
+    // Two days expecting a dose in the SAME week are one point: no line.
+    const oneWeek = bucketTrend(series(DAILY_TREND_LIMIT + 1, [3, 4]));
+    expect(measuredTrendValues(oneWeek)).toEqual([100]);
+    expect(trendIsDrawn(oneWeek)).toBe(false);
+    expect(trendIsDrawn(bucketTrend(series(DAILY_TREND_LIMIT + 1, [3, 10])))).toBe(true);
+  });
+});
+
+describe("trendSpansYears", () => {
+  const plan = (from: string, to: string) =>
+    bucketTrend([
+      { date: from, credited: 1, expectedExact: 1 },
+      { date: to, credited: 1, expectedExact: 1 },
+    ]);
+
+  it("is true only when the first and last day are in different years", () => {
+    expect(trendSpansYears(plan("2025-12-31", "2026-01-01"))).toBe(true);
+    expect(trendSpansYears(plan("2026-01-01", "2026-12-31"))).toBe(false);
+    expect(trendSpansYears(bucketTrend([]))).toBe(false);
   });
 });

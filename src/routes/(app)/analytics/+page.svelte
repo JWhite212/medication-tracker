@@ -23,6 +23,7 @@
   import { toneClass, toneOf } from "$lib/utils/status-tone";
   import { SEVERITY } from "$lib/utils/side-effect-severity";
   import { dayKeyLabel, plural } from "$lib/utils/analytics-format";
+  import { bucketTrend, trendIsDrawn } from "$lib/utils/trend-chart";
   import { ANALYTICS_SECTIONS, type AnalyticsSectionId } from "$lib/utils/analytics-sections";
   import { formatUserDate, type DateFormat, type TimeFormat } from "$lib/utils/time";
 
@@ -121,7 +122,8 @@
     activity: true,
     adherence: true,
     compare: hasMedications,
-    trend: hasMedications && data.dailyAdherence.filter((d) => d.expected > 0).length > 1,
+    // TrendChart's own condition, from the one function both read.
+    trend: hasMedications && trendIsDrawn(bucketTrend(data.dailyAdherence)),
     consistency: hasMedications && detail.runs.totalDays > 0,
     patterns: true,
     timing: hasMedications && detail.timing !== null,
@@ -300,6 +302,7 @@
       rows={detail.comparison}
       hasPrevious={detail.hasPrevious}
       currentLabel={range ? "This range" : "This period"}
+      window={detail.comparisonWindow}
     />
 
     <TrendChart id="trend" series={data.dailyAdherence} {dateFormat} />
@@ -394,6 +397,7 @@
     medications={detail.medications}
     bucketDays={detail.bucketDays}
     timezone={data.user.timezone}
+    todayKey={detail.todayKey}
     {dateFormat}
     {timeFormat}
   />

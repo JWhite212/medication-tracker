@@ -8,6 +8,7 @@
     formatDuration,
     formatUserDate,
     formatUserTime,
+    isoDayKey,
     type DateFormat,
     type TimeFormat,
   } from "$lib/utils/time";
@@ -38,6 +39,7 @@
     medications,
     bucketDays,
     timezone,
+    todayKey,
     dateFormat,
     timeFormat,
   }: {
@@ -45,11 +47,17 @@
     medications: Detail[];
     bucketDays: number;
     timezone: string;
+    /** The account's civil day right now (`detail.todayKey`). */
+    todayKey: string;
     dateFormat: DateFormat;
     timeFormat: TimeFormat;
   } = $props();
 
   const CHIP = `rounded-full px-2 py-0.5 text-xs ${toneClass("neutral", "chip")}`;
+
+  // "3 Jan" is this year's unless it says otherwise. Both years are read in
+  // the account's zone: late on 31 Dec UTC is already next year in Auckland.
+  const inAnotherYear = (at: Date) => isoDayKey(at, timezone).slice(0, 4) !== todayKey.slice(0, 4);
 
   // Only what was measured. An as-needed medication has no adherence, no
   // expectation and no missed count, so it gets no such rows at all.
@@ -65,7 +73,10 @@
       facts.push({
         label: "Adherence",
         value: `${m.adherence}%`,
-        note: `${m.takenEvents} of ${m.expectedTotal} scheduled`,
+        // Two counts side by side, not "8 of 7": taken includes today's
+        // doses and scheduled covers whole days only, so taken is not a
+        // subset of it.
+        note: `${m.takenEvents} taken · ${m.expectedTotal} scheduled`,
       });
     }
     if (m.missedEvents !== null) facts.push({ label: "Missed", value: String(m.missedEvents) });
@@ -74,7 +85,9 @@
     if (m.lastTakenAt) {
       facts.push({
         label: "Last taken",
-        value: formatUserDate(m.lastTakenAt, timezone, dateFormat, { year: false }),
+        value: formatUserDate(m.lastTakenAt, timezone, dateFormat, {
+          year: inAnotherYear(m.lastTakenAt),
+        }),
         note: formatUserTime(m.lastTakenAt, timezone, timeFormat),
       });
     }

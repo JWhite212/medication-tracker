@@ -70,6 +70,8 @@ export const emptyDetail: Detail = {
       previous: null,
     },
   ],
+  comparisonWindow: { kind: "preset", days: 30 },
+  todayKey: "2027-06-01",
   hasPrevious: false,
   runs: { totalDays: 0, activeDays: 0, longestStreak: null, longestBreak: null },
   weekdayAdherence: Array.from({ length: 7 }, (_, dayOfWeek) => ({

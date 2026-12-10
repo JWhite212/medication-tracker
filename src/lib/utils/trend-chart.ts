@@ -110,3 +110,31 @@ export function bucketTrend(
   }
   return { size, points };
 }
+
+/** A plan's points that measured something, in order: the gaps left out. */
+export function measuredTrendValues(plan: TrendPlan): number[] {
+  return plan.points.flatMap((p) => (p.value === null ? [] : [p.value]));
+}
+
+/**
+ * Whether "Adherence over time" is drawn at all: it needs two measured POINTS
+ * to be a line. `TrendChart` renders on this and the analytics page offers
+ * its jump link on this, so the link cannot point at a section that is not
+ * there. The page used to count DAYS expecting a dose instead, and past
+ * `DAILY_TREND_LIMIT` two such days in one week are a single point.
+ */
+export function trendIsDrawn(plan: TrendPlan): boolean {
+  return measuredTrendValues(plan).length > 1;
+}
+
+/**
+ * Whether the chart's date labels need the year: only when its first and
+ * last civil days fall in different calendar years. Without it the 1y preset
+ * read "from 10 Dec to 10 Dec".
+ */
+export function trendSpansYears(plan: TrendPlan): boolean {
+  if (plan.points.length === 0) return false;
+  const first = plan.points[0].from;
+  const last = plan.points[plan.points.length - 1].to;
+  return first.slice(0, 4) !== last.slice(0, 4);
+}

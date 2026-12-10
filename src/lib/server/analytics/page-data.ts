@@ -250,6 +250,16 @@ export type AnalyticsCompositionInputs = {
   todayKey: string;
 };
 
+/**
+ * What the two compared periods ARE, for the comparison card's caption.
+ *
+ * A preset and a custom range are compared differently and the card has to
+ * say which: under a preset the current period is `days` full civil days
+ * plus today so far, against the `days` full days before it; a custom range
+ * is compared with the same number of civil days before it.
+ */
+export type ComparisonWindow = { kind: "preset" | "custom"; days: number };
+
 /** One row of the period-over-period table. `null` = nothing to measure. */
 export type ComparisonRow = {
   key: "doses" | "adherence" | "active-days" | "skipped" | "side-effects";
@@ -281,6 +291,8 @@ function composeDetail(
 ) {
   const {
     timezone,
+    period,
+    customRange,
     medicationOptions,
     medStats,
     prevMedStats,
@@ -384,10 +396,18 @@ function composeDetail(
     },
   ];
 
+  const custom = customRangeView(customRange, timezone);
+  const comparisonWindow: ComparisonWindow = custom
+    ? { kind: "custom", days: custom.days }
+    : { kind: "preset", days: period };
+
   return {
     adherenceApplies,
     bucketDays: plan.size,
     comparison,
+    comparisonWindow,
+    // The account's civil day, so a label can tell this year from another.
+    todayKey,
     hasPrevious,
     runs,
     weekdayAdherence: adherenceByWeekday(dailyAdherence, todayKey),
@@ -400,7 +420,7 @@ function composeDetail(
     medications,
     asNeeded,
     sideEffects,
-    stock: stockHistory(inventoryEvents, medicationFacts),
+    stock: stockHistory(inventoryEvents, medicationFacts, window.from),
     activity: recentActivity({
       events: doseEvents,
       inventoryEvents,

@@ -70,6 +70,39 @@ describe("the detail payload", () => {
     expect(compose().detail).toEqual(emptyDetail);
   });
 
+  it("tells the comparison card a preset from a custom range, with each one's days", () => {
+    expect(compose({ period: 7 }).detail.comparisonWindow).toEqual({ kind: "preset", days: 7 });
+    // 1-10 June in Auckland: local midnights, the end exclusive.
+    const custom = compose({
+      timezone: "Pacific/Auckland",
+      period: 7,
+      customRange: { from: new Date("2026-05-31T12:00:00Z"), to: new Date("2026-06-10T12:00:00Z") },
+    });
+    expect(custom.detail.comparisonWindow).toEqual({ kind: "custom", days: 10 });
+  });
+
+  it("drops a medication stopped before the window from stock, by the window's start", () => {
+    const medicationFacts = [
+      {
+        id: "m1",
+        name: "Ramipril",
+        colour: "#111111",
+        isArchived: true,
+        startedAt: new Date("2024-01-01T00:00:00Z"),
+        endedAt: null,
+        archivedAt: new Date("2025-06-01T00:00:00Z"),
+        inventoryCount: 12,
+      },
+    ];
+    const window = { from: new Date("2026-01-01T00:00:00Z"), to: null };
+    expect(compose({ medicationFacts, window }).detail.stock).toEqual([]);
+    // The same medication under a window that reaches back past its archiving.
+    const earlier = { from: new Date("2025-05-01T00:00:00Z"), to: null };
+    expect(
+      compose({ medicationFacts, window: earlier }).detail.stock.map((e) => e.medicationId),
+    ).toEqual(["m1"]);
+  });
+
   it("says adherence does not apply when nothing was expected", () => {
     // An as-needed-only account: stats exist for the every-medication call
     // only, and the scheduled list is empty.

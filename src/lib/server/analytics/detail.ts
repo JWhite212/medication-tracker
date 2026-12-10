@@ -20,6 +20,7 @@ import {
   isoDayKeyFormatter,
 } from "$lib/utils/time";
 import { isSupportedTimezone } from "$lib/utils/timezones";
+import { lifecycleEnd } from "$lib/server/analytics/lifecycle";
 import { missedFor } from "$lib/server/analytics/status-breakdown";
 
 export type DoseEvent = {
@@ -262,10 +263,18 @@ export function fixedTimeTargetsByMedication(
 }
 
 /**
- * Minutes between a dose and the nearest scheduled time that applies on its
- * weekday: negative is early, positive late. The distance is circular, so
- * 23:50 against 00:05 is 15 minutes early and not 23 hours 45 late. `null`
- * when no target applies that day.
+ * Minutes between a dose and the nearest scheduled OCCURRENCE: negative is
+ * early, positive late. `null` when none falls within twelve hours.
+ *
+ * Each target is tried on the dose's own civil day and on the day either
+ * side, and each of those three only if that weekday is one the target
+ * applies to. So 23:50 against 00:05 is 15 minutes early when tomorrow has
+ * that slot, and is not matched to it when tomorrow does not.
+ *
+ * It used to wrap the clock round midnight but test the target against the
+ * dose's own weekday only. A Sunday 23:50 dose for a Monday-only 00:05 slot
+ * was dropped from the timing figures, and a Monday 23:50 dose was scored 15
+ * minutes early for a Tuesday slot that does not exist.
  */
 export function signedOffsetMinutes(
   takenMinutes: number,
@@ -274,11 +283,14 @@ export function signedOffsetMinutes(
 ): number | null {
   let best: number | null = null;
   for (const target of targets) {
-    if (target.daysOfWeek !== null && !target.daysOfWeek.includes(weekday)) continue;
-    let delta = takenMinutes - target.minutes;
-    if (delta > 720) delta -= 1440;
-    if (delta < -720) delta += 1440;
-    if (best === null || Math.abs(delta) < Math.abs(best)) best = delta;
+    // Same day first, so an exact twelve-hour tie keeps the same-day sign.
+    for (const dayShift of [0, -1, 1]) {
+      const day = (weekday + dayShift + 7) % 7;
+      if (target.daysOfWeek !== null && !target.daysOfWeek.includes(day)) continue;
+      const delta = takenMinutes - (target.minutes + dayShift * 1440);
+      if (Math.abs(delta) > 720) continue;
+      if (best === null || Math.abs(delta) < Math.abs(best)) best = delta;
+    }
   }
   return best;
 }
@@ -538,6 +550,7 @@ export type MedicationFact = {
   colour: string;
   isArchived: boolean;
   startedAt: Date;
+  endedAt: Date | null;
   archivedAt: Date | null;
   inventoryCount: number | null;
 };
@@ -560,7 +573,11 @@ export type StockEntry = {
   lastRefillAt: Date | null;
   /** Manual adjustments and corrections. */
   adjustments: number;
-  /** Net doses the ledger took out for logged doses, deletions netted off. */
+  /**
+   * Net doses the ledger took out for logged doses, deletions netted off.
+   * NEGATIVE when the window gave more back than it took: a dose logged
+   * before the window and removed inside it leaves only its credit here.
+   */
   dosesDeducted: number;
   /** The count after each ledger entry, oldest first, led by the opening count. */
   levels: number[];
@@ -570,10 +587,16 @@ export type StockEntry = {
  * What the inventory ledger recorded per medication in the window. A count
  * typed into the medication form writes no ledger row, so `levels` can step
  * without an entry explaining it; the page says so.
+ *
+ * A medication that stopped (`lifecycleEnd`: ended or archived) before
+ * `windowStart` and has no ledger row in the window is left out: one archived
+ * a year ago used to get a "No net stock change" row in every period since.
+ * A ledger row in the window keeps it, whenever it stopped.
  */
 export function stockHistory(
   inventoryEvents: readonly InventoryEvent[],
   facts: readonly MedicationFact[],
+  windowStart: Date,
 ): StockEntry[] {
   const byMed = new Map<string, InventoryEvent[]>();
   for (const event of inventoryEvents) {
@@ -586,6 +609,10 @@ export function stockHistory(
   for (const med of facts) {
     const events = byMed.get(med.id) ?? [];
     if (med.inventoryCount === null && events.length === 0) continue;
+    const stoppedAt = lifecycleEnd(med);
+    if (events.length === 0 && stoppedAt !== null && stoppedAt.getTime() < windowStart.getTime()) {
+      continue;
+    }
 
     const entry: StockEntry = {
       medicationId: med.id,

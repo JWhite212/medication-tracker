@@ -425,6 +425,135 @@ describe("the activity list and stock card at their edges", () => {
   });
 });
 
+describe("the comparison card's caption", () => {
+  const caption = (comparisonWindow: Detail["comparisonWindow"]) =>
+    textOf(
+      cardOf(
+        page({ detail: { ...fullDetail, comparisonWindow } }).doc,
+        "Compared with the previous period",
+      ).querySelector("p")!,
+    );
+
+  it("says a preset is full days plus today so far, against the full days before", () => {
+    expect(caption({ kind: "preset", days: 30 })).toBe(
+      "This period is the last 30 full days plus today so far. The previous period is the 30 full days before it.",
+    );
+  });
+
+  it("says a custom range is compared with the same number of days before it", () => {
+    expect(caption({ kind: "custom", days: 10 })).toBe(
+      "The previous period is the 10 days before this range.",
+    );
+    expect(caption({ kind: "custom", days: 1 })).toBe(
+      "The previous period is the 1 day before this range.",
+    );
+  });
+});
+
+describe("the medication detail rows at their edges", () => {
+  const factOf = (over: Record<string, unknown>, label: string) => {
+    const { doc } = page(over);
+    const dt = [...cardOf(doc, "Medication detail").querySelectorAll("dt")].find(
+      (el) => textOf(el) === label,
+    )!;
+    return [...dt.parentElement!.querySelectorAll("dd")].map(textOf);
+  };
+  const withMed = (med: Partial<Detail["medications"][number]>, todayKey = "2026-10-04") => ({
+    detail: { ...fullDetail, todayKey, medications: [{ ...fullDetail.medications[0], ...med }] },
+  });
+
+  it("sets taken beside scheduled, never as a share of it", () => {
+    // Today's doses count as taken; scheduled covers whole days only.
+    const [, note] = factOf(
+      withMed({ takenEvents: 8, expectedTotal: 7, adherence: 100 }),
+      "Adherence",
+    );
+    expect(note).toBe("8 taken · 7 scheduled");
+  });
+
+  it("gives Last taken a year only when it is not this year", () => {
+    expect(factOf(withMed({}, "2026-10-04"), "Last taken")[0]).toBe("3 Oct");
+    expect(factOf(withMed({}, "2027-01-02"), "Last taken")[0]).toBe("3 Oct 2026");
+  });
+
+  it("reads both years in the account's timezone", () => {
+    // 23:30 UTC on 31 Dec 2026 is already 1 Jan 2027 in Auckland.
+    const med = withMed({ lastTakenAt: new Date("2026-12-31T23:30:00Z") }, "2027-01-02");
+    expect(
+      factOf({ ...med, user: { ...user, timezone: "Pacific/Auckland" } }, "Last taken")[0],
+    ).toBe("1 Jan");
+    expect(factOf(med, "Last taken")[0]).toBe("31 Dec 2026");
+  });
+});
+
+describe("the stock card when doses were returned", () => {
+  it("reads a negative net as doses returned, never as a negative number taken", () => {
+    const stock = [
+      { ...fullDetail.stock[0], refills: 0, refillUnits: 0, lastRefillAt: null, dosesDeducted: -1 },
+    ];
+    const text = textOf(
+      cardOf(page({ detail: { ...fullDetail, stock } }).doc, "Stock and refills"),
+    );
+    expect(text).toContain("1 returned to stock by removed doses");
+    expect(text).not.toContain("taken from stock");
+    expect(text).not.toMatch(/[-−]1/);
+  });
+});
+
+describe("the adherence trend across a new year", () => {
+  const from = (start: number, length: number) =>
+    Array.from({ length }, (_, i) =>
+      seriesDay(new Date(start + i * 86_400_000).toISOString().slice(0, 10), 1, 1),
+    );
+  const trendOf = (dailyAdherence: unknown) =>
+    cardOf(page({ dailyAdherence, detail: fullDetail }).doc, "Adherence over time");
+  const axis = (card: Element) =>
+    [...card.querySelectorAll('div[aria-hidden="true"]')].at(-1)!.querySelectorAll("span");
+
+  it("shows the year in the name and on the axis when the first and last day differ in it", () => {
+    // The 1y preset on 10 Dec 2026: 365 full days plus today.
+    const card = trendOf(from(Date.UTC(2025, 11, 10), 366));
+    expect(card.querySelector('svg[role="img"]')!.getAttribute("aria-label")).toMatch(
+      /^Weekly adherence from 10 Dec 2025 to 10 Dec 2026: /,
+    );
+    const labels = [...axis(card)].map(textOf);
+    expect(labels).toHaveLength(3);
+    expect(labels[0]).toBe("10 Dec 2025");
+    expect(labels[2]).toBe("10 Dec 2026");
+    expect(labels[1]).toMatch(/ 2026$/);
+  });
+
+  it("leaves the year off inside one calendar year", () => {
+    const card = trendOf(from(Date.UTC(2026, 0, 1), 30));
+    expect(card.querySelector('svg[role="img"]')!.getAttribute("aria-label")).toMatch(
+      /^Daily adherence from 1 Jan to 30 Jan: /,
+    );
+    expect([...axis(card)].map(textOf).join(" ")).not.toMatch(/20\d\d/);
+  });
+});
+
+describe("the Over time jump link", () => {
+  const key = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+  // A year of days, pooled by week. Only the listed days expected a dose.
+  const year = (expecting: number[]) =>
+    Array.from({ length: 365 }, (_, i) => seriesDay(key(i), expecting.includes(i) ? 1 : 0, 0));
+  const overTime = (dailyAdherence: unknown) => {
+    const { doc } = page({ dailyAdherence, detail: fullDetail });
+    return {
+      link: navLinks(doc).some(([label]) => label === "Over time"),
+      section: headings(doc).includes("Adherence over time"),
+    };
+  };
+
+  it("is not offered when two scheduled days fall in one week and the chart has one point", () => {
+    expect(overTime(year([3, 4]))).toEqual({ link: false, section: false });
+  });
+
+  it("is offered once two weeks are measured", () => {
+    expect(overTime(year([3, 10]))).toEqual({ link: true, section: true });
+  });
+});
+
 describe("the adherence trend over a long range", () => {
   const key = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
   const longSeries = Array.from({ length: 365 }, (_, i) =>

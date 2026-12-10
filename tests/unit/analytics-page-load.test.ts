@@ -16,14 +16,11 @@ import type { AnalyticsFilter, InsightInputs } from "$lib/server/analytics";
  * could not exist before the move, and so could not witness it.
  */
 
-// The load reads Date.now() for the default previous-period window, and
-// dateParamSchema's upper bound is evaluated when the module is first
-// imported — so the clock must be frozen before the dynamic import below.
+// The load reads the clock for the default previous-period window and for
+// the date params' "no later than tomorrow" ceiling, so it is frozen.
 const NOW = new Date("2026-08-21T12:00:00Z");
 vi.useFakeTimers({ toFake: ["Date"] });
 vi.setSystemTime(NOW);
-
-const DAY_MS = 86_400_000;
 
 type MedOption = { id: string; name: string; colour: string; isArchived: boolean };
 type Schedule = { medicationId: string; scheduleKind: string; timeOfDay: string | null };
@@ -225,7 +222,9 @@ describe("analytics load: date range params", () => {
   it("applies a custom range to the queries and echoes the raw strings back", async () => {
     const d = await runLoad("?from=2026-08-01&to=2026-08-10");
     expect(dailyCountsCalls[0].filter?.from).toEqual(new Date("2026-08-01T00:00:00Z"));
-    expect(dailyCountsCalls[0].filter?.to).toEqual(new Date("2026-08-10T00:00:00Z"));
+    // Exclusive: the start of the day AFTER the one picked, so the whole of
+    // 10 August is inside the range.
+    expect(dailyCountsCalls[0].filter?.to).toEqual(new Date("2026-08-11T00:00:00Z"));
     expect(d.from).toBe("2026-08-01");
     expect(d.to).toBe("2026-08-10");
   });
@@ -268,7 +267,7 @@ describe("analytics load: date range params", () => {
 
     expect(d.from).toBe("2026-09-01");
     expect(d.to).toBe("2026-09-30");
-    expect(dailyCountsCalls[0].filter?.to).toEqual(new Date("2026-09-30T00:00:00Z"));
+    expect(dailyCountsCalls[0].filter?.to).toEqual(new Date("2026-10-01T00:00:00Z"));
   });
 
   it("still rejects a date beyond the ceiling once the clock has moved", async () => {
@@ -298,14 +297,15 @@ describe("analytics load: date range params", () => {
     await runLoad("?from=2026-08-20&to=2026-08-01&period=30");
 
     const prev = dailyCountsCalls[1].filter;
-    expect(prev?.from).toEqual(new Date(NOW.getTime() - 60 * DAY_MS));
-    expect(prev?.to).toEqual(new Date(NOW.getTime() - 30 * DAY_MS));
+    expect(prev?.from).toEqual(new Date("2026-06-22T00:00:00Z"));
+    expect(prev?.to).toEqual(new Date("2026-07-22T00:00:00Z"));
   });
 
   it("still applies a range whose start and end are the same day", async () => {
     const d = await runLoad("?from=2026-08-10&to=2026-08-10");
 
     expect(dailyCountsCalls[0].filter?.from).toEqual(new Date("2026-08-10T00:00:00Z"));
+    expect(dailyCountsCalls[0].filter?.to).toEqual(new Date("2026-08-11T00:00:00Z"));
     expect(d.to).toBe("2026-08-10");
   });
 });
@@ -313,16 +313,23 @@ describe("analytics load: date range params", () => {
 describe("analytics load: previous-period window", () => {
   it("derives the default previous window as the period immediately before this one", async () => {
     await runLoad("?period=30");
+    // NOW is 12:00 on 21 August, so the current window starts at midnight on
+    // 22 July. The previous window ends there, exclusively, and names the 30
+    // civil days before it. It used to end at `now - 30d` (12:00 on 22 July),
+    // half a day inside the current window.
     const prev = dailyCountsCalls[1].filter;
-    expect(prev?.from).toEqual(new Date(NOW.getTime() - 60 * DAY_MS));
-    expect(prev?.to).toEqual(new Date(NOW.getTime() - 30 * DAY_MS));
+    expect(prev?.from).toEqual(new Date("2026-06-22T00:00:00Z"));
+    expect(prev?.to).toEqual(new Date("2026-07-22T00:00:00Z"));
   });
 
   it("mirrors a custom range backwards by its own span", async () => {
     await runLoad("?from=2026-08-01&to=2026-08-11");
+    // 1–11 August names eleven days, so the previous window is the eleven
+    // before it, 21–31 July, ending exclusively where the current one starts.
     const prev = medStatsCalls[1].filter;
-    expect(prev?.from).toEqual(new Date("2026-07-22T00:00:00Z"));
+    expect(prev?.from).toEqual(new Date("2026-07-21T00:00:00Z"));
     expect(prev?.to).toEqual(new Date("2026-08-01T00:00:00Z"));
+    expect(medStatsCalls[0].filter?.from).toEqual(prev?.to);
   });
 });
 

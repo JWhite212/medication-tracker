@@ -1,9 +1,8 @@
-import { eq, and, gte, lte, sql, desc, inArray } from "drizzle-orm";
+import { eq, and, gte, lt, sql, desc, inArray } from "drizzle-orm";
 import { isSupportedTimezone } from "$lib/utils/timezones";
 import { db } from "$lib/server/db";
 import { doseLogs, medications } from "$lib/server/db/schema";
 import {
-  startOfDay,
   isoDayKey,
   isoDayKeyFormatter,
   inclusiveDayCount,
@@ -73,6 +72,17 @@ function safeTz(timezone: string): ReturnType<typeof sql.raw> {
   return sql.raw(`'${tz}'`);
 }
 
+/**
+ * A half-open span of instants: `from` is the first instant inside it and
+ * `to` is the first instant AFTER it. Every reader compares `>= from` and
+ * `< to`. The analytics page and the PDF export both build theirs from civil
+ * days with `parseDayRangeParam`, whose `end` edge is the start of the next
+ * day, so the whole last day is inside whatever its length.
+ *
+ * `to` used to be inclusive. A range ending on a day then held only a dose
+ * at that day's first instant, and two adjacent ranges shared the instant
+ * between them, so a dose on it was counted in both.
+ */
 export interface DateRange {
   from?: Date;
   to?: Date;
@@ -109,20 +119,37 @@ export function resolveMedicationFilter(
  * hid every medication with no doses in the window.
  */
 /**
+ * The first instant of a preset window: local midnight of the civil day
+ * `days` before today. Counted in day KEYS, never `now - days * 24h`, which
+ * lands on the neighbouring date within an hour of midnight whenever a DST
+ * transition lies in between.
+ *
+ * The one owner of that boundary. `resolveAnalyticsQuery` ends the previous
+ * window on this same instant, which is what makes the two periods adjacent:
+ * the previous window used to end at `now - days * 24h` while the current one
+ * began at that day's MIDNIGHT, so every dose in between was counted in both.
+ */
+export function presetWindowStart(days: number, timezone: string, now: Date = new Date()): Date {
+  const tz = isSupportedTimezone(timezone) ? timezone : "UTC";
+  return wallClockToInstant(shiftDayKey(isoDayKey(now, tz), -days), "00:00", tz);
+}
+
+export type AnalyticsWindow = { from: Date; to: Date | null };
+
+/**
  * The instants an analytics window covers, as every query on the page reads
- * them. A custom range is `[from, to]`; a preset runs from the start of the
- * civil day `days` ago with no upper bound. Exported so a query on another
- * table (the inventory ledger) covers the same span as the dose queries
- * instead of restating it. What happens at the window's edges is the
- * analytics-window (W1) work and is not decided here.
+ * them: `from` inclusive, `to` EXCLUSIVE (see `DateRange`). A custom range is
+ * `[from, to)`; a preset runs from `presetWindowStart` with no upper bound.
+ * Exported so a query on another table (the inventory ledger) covers the same
+ * span as the dose queries instead of restating it.
  */
 export function analyticsWindow(
   days: number,
   timezone: string,
   filter?: DateRange,
-): { from: Date; to: Date | null } {
+): AnalyticsWindow {
   if (filter?.from && filter?.to) return { from: filter.from, to: filter.to };
-  return { from: startOfDay(new Date(Date.now() - days * 86400000), timezone), to: null };
+  return { from: presetWindowStart(days, timezone), to: null };
 }
 
 function doseLogScope(
@@ -139,7 +166,8 @@ function doseLogScope(
   }
   const window = analyticsWindow(days, timezone, filter);
   conditions.push(gte(doseLogs.takenAt, window.from));
-  if (window.to) conditions.push(lte(doseLogs.takenAt, window.to));
+  // Exclusive: `to` is the start of the day after the last one admitted.
+  if (window.to) conditions.push(lt(doseLogs.takenAt, window.to));
   return conditions;
 }
 
@@ -471,28 +499,22 @@ export async function getDailyAdherenceSeries(
     ),
   }));
 
-  const fromDate =
-    filter?.from && filter?.to
-      ? filter.from
-      : startOfDay(new Date(Date.now() - days * 86400000), timezone);
+  const window = analyticsWindow(days, timezone, filter);
 
   const tz = isSupportedTimezone(timezone) ? timezone : "UTC";
   // Day KEYS for the series, matched against the SQL `AT TIME ZONE`
   // grouping — isoDayKey, never preferences.dateFormat.
   const formatter = isoDayKeyFormatter(tz);
-  const fromKey = formatter(fromDate);
+  const fromKey = formatter(window.from);
 
-  // How many civil days the series names. An explicit range's bounds are
-  // both midnights, so their distance is a whole number of days (give or
-  // take one DST hour) and rounding it is exact. The preset ends at `now`,
-  // though, so the same division is `days` plus however much of today has
-  // elapsed: rounding it dropped today's bar before local noon and put it
-  // back after. The preset is counted in day KEYS instead, from the first
-  // day through today's key, so it always ends on today.
-  const span =
-    filter?.from && filter?.to
-      ? Math.max(1, Math.round((filter.to.getTime() - fromDate.getTime()) / 86400000))
-      : Math.max(1, inclusiveDayCount(fromKey, formatter(new Date())));
+  // How many civil days the series names, counted in day KEYS from the
+  // first day through the last one the window admits: the day holding its
+  // final instant (`to` is exclusive, so one millisecond before it), or
+  // today for a preset. Dividing the window's milliseconds by 24h instead
+  // dropped the last day of a custom range, whose doses the queries admit,
+  // and dropped today's bar from a preset before local noon.
+  const lastInstant = window.to ? new Date(window.to.getTime() - 1) : new Date();
+  const span = Math.max(1, inclusiveDayCount(fromKey, formatter(lastInstant)));
 
   // Taken doses per day: the factual pooled count, and per medication for
   // the capped adherence numerator.

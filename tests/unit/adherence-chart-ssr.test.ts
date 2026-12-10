@@ -2,6 +2,8 @@
 import { describe, it, expect } from "vitest";
 import { render } from "svelte/server";
 import AdherenceChart from "$lib/components/AdherenceChart.svelte";
+import { ssrDocument } from "./helpers/axe-ssr";
+import { textOf } from "./helpers/dom-names";
 
 /**
  * The per-medication card prints a percentage and a fraction. The percentage
@@ -18,12 +20,12 @@ const stat = (over: Record<string, unknown>) => ({
   expectedTotal: 0,
   ...over,
 });
+// Parsed, not stripped with a regex: the card's text is read off a real DOM.
 const text = (over: Record<string, unknown>, trends: unknown[] = []) =>
-  render(AdherenceChart, { props: { stats: [stat(over)], trends } as never })
-    .body.replace(/<!--.*?-->/g, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  textOf(
+    ssrDocument(render(AdherenceChart, { props: { stats: [stat(over)], trends } as never }).body)
+      .body,
+  );
 
 describe("the per-medication adherence card", () => {
   it("prints the scored pair, and names today's doses beside it", () => {

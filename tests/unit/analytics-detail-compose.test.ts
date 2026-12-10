@@ -248,6 +248,123 @@ describe("the detail payload", () => {
   });
 });
 
+describe("the detail payload outside UTC", () => {
+  // Every other case here composes in UTC, where the account's zone and the
+  // server's cannot be told apart. These instants are chosen so the civil
+  // day, the weekday AND the hour all differ between the two readings, and
+  // each section is asserted on its own: composeDetail hands `timezone` to
+  // five derivations separately, and any one of them can be handed the wrong
+  // zone while the other four stay right.
+  //
+  // Auckland is UTC+12 in June. 2026-06-01 is a Monday.
+  //   20:30Z Mon 1 June  = 08:30 Tue 2 June
+  //   00:30Z Tue 2 June  = 12:30 Tue 2 June   (a different UTC day, same local day)
+  //   19:00Z Tue 2 June  = 07:00 Wed 3 June
+  const auckland = () =>
+    compose({
+      timezone: "Pacific/Auckland",
+      medStats: [stat({ expectedTotal: 10, takenEvents: 2, takenQuantity: 2, adherence: 20 })],
+      allMedStats: [stat({ expectedTotal: 10, takenEvents: 2, takenQuantity: 2, adherence: 20 })],
+      dailyAdherence: ["2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04"].map((date) =>
+        seriesDay(date, 2, 0),
+      ),
+      schedulesByMed: new Map([
+        [
+          "m1",
+          [
+            { scheduleKind: "fixed_time", timeOfDay: "08:00", daysOfWeek: null },
+            { scheduleKind: "fixed_time", timeOfDay: "12:00", daysOfWeek: null },
+          ],
+        ],
+      ]) as unknown as Inputs["schedulesByMed"],
+      doseEvents: [
+        dose({
+          takenAt: new Date("2026-06-01T20:30:00Z"),
+          sideEffects: [{ name: "Nausea", severity: "severe" }],
+        }),
+        dose({ takenAt: new Date("2026-06-02T00:30:00Z") }),
+        dose({ takenAt: new Date("2026-06-02T19:00:00Z"), status: "skipped" }),
+      ],
+    }).detail;
+
+  it("files taken doses under the account's weekday and hour", () => {
+    const grid = auckland().weekGrid;
+    // Tuesday 08:00 and Tuesday 12:00. In UTC: Monday 20:00 and Tuesday 00:00.
+    expect(grid[2][8]).toBe(1);
+    expect(grid[2][12]).toBe(1);
+    expect(grid.flat().reduce((a, b) => a + b, 0)).toBe(2);
+  });
+
+  it("files a skip under the account's weekday", () => {
+    // Wednesday locally, Tuesday in UTC.
+    expect(auckland().skipsByWeekday).toEqual([0, 0, 0, 1, 0, 0, 0]);
+  });
+
+  it("puts a side effect in the bucket of the account's civil day", () => {
+    // 2 June locally (the second bucket), 1 June in UTC (the first).
+    expect(auckland().sideEffects.buckets).toEqual([
+      { start: "2026-06-01", total: 0, severe: 0 },
+      { start: "2026-06-02", total: 1, severe: 1 },
+      { start: "2026-06-03", total: 0, severe: 0 },
+      { start: "2026-06-04", total: 0, severe: 0 },
+    ]);
+  });
+
+  it("counts a medication's dose days and series by the account's civil day", () => {
+    const [med] = auckland().medications;
+    // Both taken doses fall on 2 June locally; UTC splits them over two days.
+    expect(med.activeDays).toBe(1);
+    expect(med.spark).toEqual([0, 2, 0, 0]);
+  });
+
+  it("measures timing against the account's clock", () => {
+    // 08:30 against 08:00 and 12:30 against 12:00: both 30 minutes late.
+    // Read in UTC the doses are at 20:30 and 00:30, 510 minutes after one
+    // slot and 450 before the other. The MEDIAN of those is 30 as well (the
+    // zone is twelve hours out and the two errors cancel), so the median
+    // alone cannot tell the zones apart here; the buckets can.
+    const timing = auckland().timing;
+    expect(timing?.sampleSize).toBe(2);
+    expect(timing?.medianOffsetMinutes).toBe(30);
+    expect(timing?.buckets.filter((b) => b.count > 0)).toEqual([
+      { key: "late", label: "15–60 min late", count: 2 },
+    ]);
+    expect(auckland().medications[0].timing).toEqual({ sampleSize: 2, medianOffsetMinutes: 30 });
+  });
+
+  it("does the same west of UTC, the day after a DST change", () => {
+    // New York fell back to UTC-5 on Sunday 1 November 2026. 03:30Z on
+    // Tuesday 3 November is 22:30 on Monday 2 November there; at the old -4
+    // offset it would be 23:30, and in UTC it is Tuesday 03:30.
+    const detail = compose({
+      timezone: "America/New_York",
+      medStats: [stat({ expectedTotal: 4, takenEvents: 1, takenQuantity: 1, adherence: 25 })],
+      allMedStats: [stat({ expectedTotal: 4, takenEvents: 1, takenQuantity: 1, adherence: 25 })],
+      dailyAdherence: ["2026-11-01", "2026-11-02", "2026-11-03"].map((date) =>
+        seriesDay(date, 1, 0),
+      ),
+      schedulesByMed: new Map([
+        ["m1", [{ scheduleKind: "fixed_time", timeOfDay: "22:00", daysOfWeek: [1] }]],
+      ]) as unknown as Inputs["schedulesByMed"],
+      doseEvents: [
+        dose({
+          takenAt: new Date("2026-11-03T03:30:00Z"),
+          sideEffects: [{ name: "Headache", severity: "mild" }],
+        }),
+        dose({ takenAt: new Date("2026-11-03T03:45:00Z"), status: "skipped" }),
+      ],
+    }).detail;
+
+    expect(detail.weekGrid[1][22]).toBe(1);
+    expect(detail.skipsByWeekday).toEqual([0, 1, 0, 0, 0, 0, 0]);
+    expect(detail.sideEffects.buckets.map((b) => b.total)).toEqual([0, 1, 0]);
+    expect(detail.medications[0].spark).toEqual([0, 1, 0]);
+    // A Monday-only 22:00 slot: the dose is 30 minutes late on Monday. Read
+    // in UTC it is 03:30 on Tuesday, five and a half hours after that slot.
+    expect(detail.timing?.medianOffsetMinutes).toBe(30);
+  });
+});
+
 describe("the timing insight", () => {
   const base: InsightInputs = {
     totalDoses: 0,

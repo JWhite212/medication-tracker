@@ -212,6 +212,14 @@ describe("weekGrid and skipsByWeekday", () => {
     expect(weekGrid(events, "UTC")[1][8]).toBe(1);
     expect(skipsByWeekday(events, "UTC")).toEqual([0, 1, 0, 0, 0, 0, 0]);
   });
+
+  it("files a skip under its weekday in the user's zone", () => {
+    // 03:30 UTC on Tuesday 3 November is 22:30 on Monday 2 November in New
+    // York, the day after it fell back to UTC-5.
+    const events = [dose({ takenAt: new Date("2026-11-03T03:30:00Z"), status: "skipped" })];
+    expect(skipsByWeekday(events, "America/New_York")).toEqual([0, 1, 0, 0, 0, 0, 0]);
+    expect(skipsByWeekday(events, "UTC")).toEqual([0, 0, 1, 0, 0, 0, 0]);
+  });
 });
 
 describe("signedOffsetMinutes", () => {
@@ -428,6 +436,29 @@ describe("medicationDetails", () => {
     expect(detail.timing).toEqual({ sampleSize: 3, medianOffsetMinutes: 12 });
   });
 
+  it("counts dose days and fills the series by the user's civil day", () => {
+    // Auckland is UTC+12 in June. 20:30Z on 1 June and 00:30Z on 2 June are
+    // 08:30 and 12:30 on 2 June there: one local day, two UTC ones.
+    const events = [
+      dose({ takenAt: new Date("2026-06-01T20:30:00Z") }),
+      dose({ takenAt: new Date("2026-06-02T00:30:00Z") }),
+    ];
+    const run = (timezone: string) =>
+      medicationDetails({
+        allStats: [stat({ takenEvents: 2, takenQuantity: 2 })],
+        scheduledIds: new Set(),
+        archivedIds: new Set(),
+        events,
+        plan,
+        timing: null,
+        timezone,
+      })[0];
+    expect(run("Pacific/Auckland").activeDays).toBe(1);
+    expect(run("Pacific/Auckland").spark).toEqual([0, 2, 0, 0, 0, 0, 0]);
+    expect(run("UTC").activeDays).toBe(2);
+    expect(run("UTC").spark).toEqual([1, 1, 0, 0, 0, 0, 0]);
+  });
+
   it("omits a medication with nothing logged and nothing expected", () => {
     const details = medicationDetails({
       allStats: [stat({}), stat({ medicationId: "m2", expectedTotal: 5 })],
@@ -472,6 +503,43 @@ describe("sideEffectTimeline", () => {
         { start: "2026-06-03", total: 0, severe: 0 },
       ],
     });
+  });
+});
+
+describe("sideEffectTimeline outside UTC", () => {
+  it("puts an effect in the bucket of the user's civil day", () => {
+    const plan = planBuckets(axis("2026-06-01", Array(3).fill(0)));
+    // 20:30Z on 1 June is 08:30 on 2 June in Auckland.
+    const events = [
+      dose({
+        takenAt: new Date("2026-06-01T20:30:00Z"),
+        sideEffects: [{ name: "Nausea", severity: "severe" }],
+      }),
+    ];
+    expect(sideEffectTimeline(events, plan, "Pacific/Auckland").buckets).toEqual([
+      { start: "2026-06-01", total: 0, severe: 0 },
+      { start: "2026-06-02", total: 1, severe: 1 },
+      { start: "2026-06-03", total: 0, severe: 0 },
+    ]);
+    expect(sideEffectTimeline(events, plan, "UTC").buckets[0].total).toBe(1);
+  });
+
+  it("files by the week of the user's civil day on a weekly axis", () => {
+    // 35 days from Monday 1 June, so the axis is drawn by week. 11:30Z on
+    // Sunday 7 June is 23:30 that day in Auckland (the first week); 12:30Z is
+    // 00:30 on Monday 8 June (the second), though still 7 June in UTC.
+    const plan = planBuckets(axis("2026-06-01", Array(35).fill(0)));
+    expect(plan.size).toBe(7);
+    const at = (iso: string) =>
+      dose({ takenAt: new Date(iso), sideEffects: [{ name: "Nausea", severity: "mild" }] });
+    const totals = (timezone: string) =>
+      sideEffectTimeline(
+        [at("2026-06-07T11:30:00Z"), at("2026-06-07T12:30:00Z")],
+        plan,
+        timezone,
+      ).buckets.map((b) => b.total);
+    expect(totals("Pacific/Auckland")).toEqual([1, 1, 0, 0, 0]);
+    expect(totals("UTC")).toEqual([2, 0, 0, 0, 0]);
   });
 });
 

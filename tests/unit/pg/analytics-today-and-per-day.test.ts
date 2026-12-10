@@ -13,6 +13,10 @@ const {
   getPerMedicationStats,
 } = await import("../../../src/lib/server/analytics");
 const { getDoseEvents } = await import("../../../src/lib/server/analytics/events");
+const { adherenceByWeekday, weekdayAdherenceOmits } =
+  await import("../../../src/lib/server/analytics/detail");
+const { bucketTrend } = await import("../../../src/lib/utils/trend-chart");
+const { shiftDayKey } = await import("../../../src/lib/utils/time");
 
 /**
  * Three things the analytics numbers got wrong about WHICH DAYS they cover,
@@ -287,5 +291,267 @@ describe("the daily series expects each dose on its own day", () => {
     const [stat] = await getPerMedicationStats("u1", 14, TZ, FORTNIGHT);
 
     expect(stat.expectedTotal).toBe(2);
+  });
+});
+
+describe("a custom range that reaches today or past it, figure by figure", () => {
+  // Three doses a day, every one of them taken on the 18th and 19th and one
+  // on the 20th. At 09:00 on the 21st the finished days expected nine.
+  async function seedWeek() {
+    await seedThriceDaily("m1");
+    for (const day of ["2026-08-18", "2026-08-19"]) {
+      for (const time of ["08:00", "14:00", "20:00"]) {
+        await pgDb.seedDose({ medicationId: "m1", takenAt: nz(day, time) });
+      }
+    }
+    await pgDb.seedDose({ medicationId: "m1", takenAt: nz("2026-08-20", "08:00") });
+    await pgDb.seedDose({ medicationId: "m1", takenAt: nz(TODAY, "08:00") });
+  }
+
+  for (const [name, toExclusive] of [
+    ["ending today", "2026-08-22"],
+    ["ending tomorrow", "2026-08-23"],
+  ] as const) {
+    it(`${name}: the stats, the breakdown and the series agree on the finished days`, async () => {
+      await seedWeek();
+      const filter = range("2026-08-18", toExclusive);
+
+      const [stat] = await getPerMedicationStats("u1", 7, TZ, filter);
+      const breakdown = await getDoseStatusBreakdown("u1", 7, TZ, filter);
+      const series = await getDailyAdherenceSeries("u1", 7, TZ, filter);
+
+      // Today's 08:00 dose is a dose taken; nothing is expected of today yet.
+      expect(stat.takenEvents).toBe(8);
+      expect(stat.expectedTotal).toBe(9);
+      expect(breakdown.expectedTotal).toBe(9);
+      // The stated cost of not charging an unfinished day (decision D1, the
+      // "whole days only" rule): today's 08:00 dose is in the numerator while
+      // today is not in the denominator, so it settles one of the 20th's two
+      // real misses. Pinned so that a change to it is a decision, not a
+      // side effect. What must not happen is today's remaining two doses
+      // reading as misses, which made this 4.
+      expect(breakdown.missedEvents).toBe(1);
+      // The series draws today (its doses are real) and never tomorrow.
+      expect(series.map((p) => p.date)).toEqual([
+        "2026-08-18",
+        "2026-08-19",
+        "2026-08-20",
+        "2026-08-21",
+      ]);
+      expect(series[3].doseCount).toBe(1);
+    });
+  }
+});
+
+describe("sparse schedules, from the real series to the charts that read it", () => {
+  // The pieces are each tested on hand-built days (analytics-detail.test.ts,
+  // trend-chart.test.ts). This runs the query's own output through them, so a
+  // field the query stops filling, or fills on the wrong day, shows up as a
+  // wrong bar. Fourteen whole weeks, Monday 11 May to Sunday 16 August 2026:
+  // 98 days, past the 92 at which the trend pools by week.
+  const FIRST_MONDAY = "2026-05-11";
+  const WEEKS = 14;
+  const SPAN = range(FIRST_MONDAY, "2026-08-17");
+  const monday = (week: number) => shiftDayKey(FIRST_MONDAY, week * 7);
+
+  async function seedMondayOnly(missedWeek: number) {
+    await seedMed("mon");
+    await pgDb.seedSchedule({
+      medicationId: "mon",
+      scheduleKind: "fixed_time",
+      timeOfDay: "08:00",
+      daysOfWeek: [1],
+    });
+    for (let week = 0; week < WEEKS; week++) {
+      if (week === missedWeek) continue;
+      // 08:00 on Monday in Auckland is 20:00 on Sunday in UTC.
+      await pgDb.seedDose({ medicationId: "mon", takenAt: nz(monday(week), "08:00") });
+    }
+  }
+
+  async function seedWeekly(missedWeeks: number[]) {
+    await seedMed("wk");
+    await pgDb.seedSchedule({
+      medicationId: "wk",
+      scheduleKind: "interval",
+      timeOfDay: null,
+      intervalHours: "168",
+    });
+    for (let week = 0; week < WEEKS; week++) {
+      if (missedWeeks.includes(week)) continue;
+      // Wednesdays.
+      await pgDb.seedDose({
+        medicationId: "wk",
+        takenAt: nz(shiftDayKey(monday(week), 2), "09:00"),
+      });
+    }
+  }
+
+  const charts = async (medicationIds?: string[]) => {
+    const series = await getDailyAdherenceSeries("u1", 90, TZ, { ...SPAN, medicationIds });
+    expect(series).toHaveLength(98);
+    return {
+      weekdays: adherenceByWeekday(series, TODAY),
+      omits: weekdayAdherenceOmits(series, TODAY),
+      trend: bucketTrend(series),
+    };
+  };
+
+  it("a Monday-only medication scores Monday alone, and each week on its one dose", async () => {
+    await seedMondayOnly(4);
+
+    const { weekdays, omits, trend } = await charts();
+
+    // Thirteen of fourteen Mondays. No other weekday expected anything: it
+    // used to read 0% on six of them, a seventh of a dose "missed" each day.
+    expect(weekdays).toEqual([
+      { dayOfWeek: 0, adherence: null, days: 0 },
+      { dayOfWeek: 1, adherence: 93, days: 14 },
+      { dayOfWeek: 2, adherence: null, days: 0 },
+      { dayOfWeek: 3, adherence: null, days: 0 },
+      { dayOfWeek: 4, adherence: null, days: 0 },
+      { dayOfWeek: 5, adherence: null, days: 0 },
+      { dayOfWeek: 6, adherence: null, days: 0 },
+    ]);
+    expect(omits).toBe(false);
+    expect(trend.size).toBe(7);
+    expect(trend.points.map((p) => p.value)).toEqual(
+      Array.from({ length: WEEKS }, (_, week) => (week === 4 ? 0 : 100)),
+    );
+    expect(trend.points[4]).toMatchObject({ from: "2026-06-08", to: "2026-06-14" });
+  });
+
+  it("a weekly medication is on no weekday, says so, and scores each week whole", async () => {
+    await seedWeekly([2, 9]);
+
+    const { weekdays, omits, trend } = await charts();
+
+    expect(weekdays.map((d) => d.adherence)).toEqual([null, null, null, null, null, null, null]);
+    expect(weekdays.map((d) => d.days)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+    // The card's note that a medication was left out.
+    expect(omits).toBe(true);
+    // A week with its dose is 100, not the 14% a capped seventh summed to.
+    expect(trend.points.map((p) => p.value)).toEqual(
+      Array.from({ length: WEEKS }, (_, week) => (week === 2 || week === 9 ? 0 : 100)),
+    );
+  });
+
+  it("together: Monday keeps its own score and a week weighs both doses", async () => {
+    await seedMondayOnly(4);
+    await seedWeekly([2, 4]);
+
+    const { weekdays, omits, trend } = await charts();
+
+    // The weekly medication's Wednesday doses do not appear as a Wednesday
+    // score, and do not dilute Monday's.
+    expect(weekdays[1]).toEqual({ dayOfWeek: 1, adherence: 93, days: 14 });
+    expect(weekdays[3]).toEqual({ dayOfWeek: 3, adherence: null, days: 0 });
+    expect(omits).toBe(true);
+    // Two doses expected a week. Week 2 took one of them, week 4 neither.
+    expect(trend.points.map((p) => p.value)).toEqual(
+      Array.from({ length: WEEKS }, (_, week) => (week === 4 ? 0 : week === 2 ? 50 : 100)),
+    );
+  });
+
+  it("filtered to the Monday-only medication, the note goes away", async () => {
+    await seedMondayOnly(4);
+    await seedWeekly([]);
+
+    expect((await charts(["mon"])).omits).toBe(false);
+    expect((await charts(["wk"])).weekdays[1].adherence).toBeNull();
+  });
+});
+
+describe("a preset's denominator across a DST change", () => {
+  // The window is counted in civil days, so the week containing a transition
+  // is 167 or 169 hours long and still seven days. Both of the ways to get
+  // this wrong are pinned by a dose beside the window's first midnight:
+  // `now - 7 * 24h` starts mid-afternoon and expects six, and "today's
+  // midnight minus 168 hours" starts an hour early or an hour late.
+  async function seedDaily() {
+    await seedMed("m1");
+    await pgDb.seedSchedule({ medicationId: "m1", scheduleKind: "fixed_time", timeOfDay: "08:00" });
+  }
+
+  it("spring forward: seven days of 167 hours expect seven (Pacific/Auckland)", async () => {
+    // Auckland went from +12 to +13 at 02:00 on Sunday 27 September 2026.
+    // 15:00 NZDT on Wednesday 30 September; the window opens at 00:00 NZST
+    // on the 23rd.
+    vi.setSystemTime(new Date("2026-09-30T02:00:00Z"));
+    await seedDaily();
+    // 23:30 on the 22nd (NZST): half an hour before the window.
+    await pgDb.seedDose({ medicationId: "m1", takenAt: new Date("2026-09-22T11:30:00Z") });
+    // 00:30 on the 23rd (NZST): inside it.
+    await pgDb.seedDose({ medicationId: "m1", takenAt: new Date("2026-09-22T12:30:00Z") });
+    // 08:00 on the 28th (NZDT), after the change.
+    await pgDb.seedDose({ medicationId: "m1", takenAt: new Date("2026-09-27T19:00:00Z") });
+
+    const [stat] = await getPerMedicationStats("u1", 7, "Pacific/Auckland");
+    const breakdown = await getDoseStatusBreakdown("u1", 7, "Pacific/Auckland");
+    const series = await getDailyAdherenceSeries("u1", 7, "Pacific/Auckland");
+
+    expect(analyticsWindow(7, "Pacific/Auckland").from).toEqual(new Date("2026-09-22T12:00:00Z"));
+    expect(stat.expectedTotal).toBe(7);
+    expect(stat.takenEvents).toBe(2);
+    expect(breakdown.expectedTotal).toBe(7);
+    expect(breakdown.missedEvents).toBe(5);
+    // Seven finished days and today, the transition day among them, once.
+    expect(series.map((p) => p.date)).toEqual([
+      "2026-09-23",
+      "2026-09-24",
+      "2026-09-25",
+      "2026-09-26",
+      "2026-09-27",
+      "2026-09-28",
+      "2026-09-29",
+      "2026-09-30",
+    ]);
+    expect(series.map((p) => p.expectedExact)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+  });
+
+  it("fall back: seven days of 169 hours expect seven (America/New_York)", async () => {
+    // New York went from -4 to -5 at 02:00 on Sunday 1 November 2026. Noon
+    // EST on Wednesday 4 November; the window opens at 00:00 EDT on 28 October.
+    vi.setSystemTime(new Date("2026-11-04T17:00:00Z"));
+    await seedDaily();
+    // 23:30 on 27 October (EDT): before the window.
+    await pgDb.seedDose({ medicationId: "m1", takenAt: new Date("2026-10-28T03:30:00Z") });
+    // 00:30 on 28 October (EDT): inside it. "Today's midnight minus 168
+    // hours" is 01:00 EDT and would lose this one.
+    await pgDb.seedDose({ medicationId: "m1", takenAt: new Date("2026-10-28T04:30:00Z") });
+    // 08:00 on 2 November (EST), after the change.
+    await pgDb.seedDose({ medicationId: "m1", takenAt: new Date("2026-11-02T13:00:00Z") });
+
+    const [stat] = await getPerMedicationStats("u1", 7, "America/New_York");
+    const breakdown = await getDoseStatusBreakdown("u1", 7, "America/New_York");
+    const series = await getDailyAdherenceSeries("u1", 7, "America/New_York");
+
+    expect(analyticsWindow(7, "America/New_York").from).toEqual(new Date("2026-10-28T04:00:00Z"));
+    expect(stat.expectedTotal).toBe(7);
+    expect(stat.takenEvents).toBe(2);
+    expect(breakdown.expectedTotal).toBe(7);
+    expect(breakdown.missedEvents).toBe(5);
+    expect(series.map((p) => p.date)).toEqual([
+      "2026-10-28",
+      "2026-10-29",
+      "2026-10-30",
+      "2026-10-31",
+      "2026-11-01",
+      "2026-11-02",
+      "2026-11-03",
+      "2026-11-04",
+    ]);
+  });
+
+  it("a medication started on the window's first midnight is expected all seven days", async () => {
+    // The lifecycle clamp and the window open on the same instant, so nothing
+    // is shaved off the first day on either side of a transition.
+    vi.setSystemTime(new Date("2026-09-30T02:00:00Z"));
+    await seedMed("m1", { startedAt: new Date("2026-09-22T12:00:00Z") });
+    await pgDb.seedSchedule({ medicationId: "m1", scheduleKind: "fixed_time", timeOfDay: "08:00" });
+
+    const [stat] = await getPerMedicationStats("u1", 7, "Pacific/Auckland");
+
+    expect(stat.expectedTotal).toBe(7);
   });
 });

@@ -359,7 +359,47 @@ describe("the analytics page with every detail section", () => {
   });
 
   it("holds nothing focusable but links, buttons, inputs and summaries", () => {
-    expect(doc.querySelectorAll("h2[tabindex]")).toHaveLength(0);
+    // Over the whole rendered page, not one selector. A tab stop is either a
+    // natively focusable control or anything given a non-negative tabindex.
+    const NATIVE = new Set(["a", "button", "input", "select", "textarea", "summary"]);
+    const describeEl = (el: Element) =>
+      `<${el.tagName.toLowerCase()} tabindex="${el.getAttribute("tabindex")}"> ${textOf(el).slice(0, 40)}`;
+
+    // 1. No tab stop made by tabindex on anything else. tabindex="-1" (the
+    //    h1, which is a focus target and not a tab stop) is allowed.
+    const madeFocusable = [...doc.querySelectorAll("[tabindex]")].filter(
+      (el) => Number(el.getAttribute("tabindex")) >= 0 && !NATIVE.has(el.tagName.toLowerCase()),
+    );
+    expect(madeFocusable.map(describeEl)).toEqual([]);
+
+    // 2. No tabindex at all, even -1, on a picture or inside one: the charts
+    //    and the week grid are images with a text alternative beside them,
+    //    and a focusable cell would be a stop with no name and no action.
+    const inPictures = [
+      ...doc.querySelectorAll(
+        'svg[tabindex], svg [tabindex], [role="img"][tabindex], [role="img"] [tabindex]',
+      ),
+    ];
+    expect(inPictures.map(describeEl)).toEqual([]);
+    // The week grid specifically, and proof the selector found it: 7 x 24 cells.
+    const grid = cardOf(doc, "Week at a glance").querySelector('[role="img"]')!;
+    const gridCells = [...grid.querySelectorAll("[title]")];
+    expect(gridCells).toHaveLength(7 * 24);
+    expect(gridCells.filter((cell) => cell.hasAttribute("tabindex"))).toEqual([]);
+
+    // 3. Nothing focusable by other means.
+    expect(
+      doc.querySelectorAll(
+        "[contenteditable], iframe, embed, object, audio[controls], video[controls], area[href]",
+      ),
+    ).toHaveLength(0);
+
+    // 4. And the page does have tab stops, so the lists above are not empty
+    //    because the document failed to parse.
+    expect(doc.querySelectorAll("a[href], button, input, select, summary").length).toBeGreaterThan(
+      5,
+    );
+    expect(doc.querySelector("h1")?.getAttribute("tabindex")).toBe("-1");
   });
 
   it("passes axe on names and ARIA", async () => {

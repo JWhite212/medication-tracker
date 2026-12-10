@@ -620,8 +620,10 @@ export function recentActivity(input: {
 }): ActivityItem[] {
   const { events, inventoryEvents, facts, window, limit = RECENT_ACTIVITY_LIMIT } = input;
   const medById = new Map(facts.map((m) => [m.id, m]));
+  // `to` is exclusive, as it is in the queries that fetched these rows.
   const inWindow = (at: Date) =>
-    at.getTime() >= window.from.getTime() && (!window.to || at.getTime() <= window.to.getTime());
+    at.getTime() >= window.from.getTime() &&
+    (window.to === null || at.getTime() < window.to.getTime());
 
   const items: ActivityItem[] = [];
   for (const event of events) {

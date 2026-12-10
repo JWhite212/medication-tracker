@@ -30,6 +30,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
   const { period, customRange, previousRange, fromParam, toParam } = resolveAnalyticsQuery(
     url.searchParams,
     preferences.heatmapPeriod,
+    timezone,
   );
 
   const medicationOptions = await getMedicationOptions(userId);

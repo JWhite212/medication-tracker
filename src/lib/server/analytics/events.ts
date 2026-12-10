@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { db } from "$lib/server/db";
 import { doseLogs, inventoryEvents, medications } from "$lib/server/db/schema";
 import { analyticsWindow, buildDateFilters, type AnalyticsFilter } from "$lib/server/analytics";
@@ -62,7 +62,7 @@ export async function getInventoryEvents(
       and(
         eq(inventoryEvents.userId, userId),
         gte(inventoryEvents.createdAt, window.from),
-        ...(window.to ? [lte(inventoryEvents.createdAt, window.to)] : []),
+        ...(window.to ? [lt(inventoryEvents.createdAt, window.to)] : []),
         ...(filter?.medicationIds && filter.medicationIds.length > 0
           ? [inArray(inventoryEvents.medicationId, filter.medicationIds)]
           : []),

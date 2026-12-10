@@ -502,6 +502,23 @@ describe("recentActivity", () => {
     );
   });
 
+  it("treats the window's end as exclusive, like the queries that fetched the rows", () => {
+    // A medication archived on the exact instant a custom range ends belongs
+    // to the day after it. One archived a millisecond earlier is inside.
+    const to = new Date("2026-06-11T00:00:00Z");
+    const bounded = { from: new Date("2026-06-01T00:00:00Z"), to };
+    const ids = (archivedAt: Date) =>
+      recentActivity({
+        events: [],
+        inventoryEvents: [],
+        facts: [fact({ archivedAt })],
+        window: bounded,
+      }).map((i) => i.id);
+
+    expect(ids(to)).toEqual([]);
+    expect(ids(new Date(to.getTime() - 1))).toEqual(["archived:m1"]);
+  });
+
   it("drops a row whose medication is filtered out", () => {
     const events = [dose({ takenAt: new Date("2026-06-02T08:00:00Z"), medicationId: "gone" })];
     expect(recentActivity({ events, inventoryEvents: [], facts: [fact()], window })).toEqual([]);

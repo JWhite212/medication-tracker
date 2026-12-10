@@ -1,5 +1,9 @@
-import { z } from "zod";
-import { buildInsights, calculateStreak, calculateTrend } from "$lib/server/analytics";
+import {
+  buildInsights,
+  calculateStreak,
+  calculateTrend,
+  presetWindowStart,
+} from "$lib/server/analytics";
 import type {
   DateRange,
   getDailyAdherenceSeries,
@@ -15,7 +19,15 @@ import type { getRefillForecast } from "$lib/server/inventory";
 import type { getMedicationOptions } from "$lib/server/medications";
 import type { MedicationSchedule } from "$lib/server/schedules";
 import { HEATMAP_PERIOD_BOUNDS } from "$lib/preferences/schema";
-import { inclusiveDayCount, isoDayKey } from "$lib/utils/time";
+import {
+  inclusiveDayCount,
+  isCalendarDayKey,
+  isoDayKey,
+  parseDayRangeParam,
+  shiftDayKey,
+  wallClockToInstant,
+} from "$lib/utils/time";
+import { isSupportedTimezone } from "$lib/utils/timezones";
 import {
   adherenceByWeekday,
   fixedTimeTargetsByMedication,
@@ -65,30 +77,33 @@ function clampHeatmapPeriod(period: number): number {
   return Math.min(Math.max(period, HEATMAP_PERIOD_BOUNDS.min), HEATMAP_PERIOD_BOUNDS.max);
 }
 
-// Bounds-check the optional from/to query params. Reject dates earlier than
-// 2020-01-01 or later than tomorrow; on garbage input we fall through to
-// `undefined` and the caller uses its default period window.
-//
-// The ceiling is a `refine` closure rather than `.max(new Date(...))` on
-// purpose: `.max` takes its bound when the schema is constructed, which is
-// once, at module import. A warm instance would carry a "tomorrow" that
-// ages, and start rejecting dates that are genuinely in range. The closure
-// is evaluated per parse instead.
-const MIN_DATE = new Date("2020-01-01T00:00:00Z");
-const MAX_FUTURE_MS = 86400000;
-const dateParamSchema = z.coerce
-  .date()
-  .min(MIN_DATE)
-  .refine((d) => d.getTime() <= Date.now() + MAX_FUTURE_MS)
-  .optional()
-  .catch(undefined);
+// The optional from/to query params are civil DAY KEYS in the user's zone,
+// which is what the page's date inputs send. Anything else, and any day
+// before 2020-01-01 or after tomorrow, is unusable input: the caller falls
+// back to its preset window. The bounds are compared as keys against today's
+// key in the user's zone, per request, so "tomorrow" neither ages on a warm
+// instance nor depends on where UTC midnight falls.
+const MIN_DAY_KEY = "2020-01-01";
+
+function dayKeyParam(raw: string | null, todayKey: string): string | null {
+  if (!raw || !isCalendarDayKey(raw)) return null;
+  if (raw < MIN_DAY_KEY || raw > shiftDayKey(todayKey, 1)) return null;
+  return raw;
+}
 
 export type AnalyticsQuery = {
   /** Window size in days, used whenever `customRange` is absent. */
   period: number;
-  /** Set only when BOTH bounds parsed; one valid bound is not a range. */
+  /**
+   * Set only when BOTH bounds parsed. `from` is local midnight of the first
+   * day and `to` is the EXCLUSIVE start of the day after the last one.
+   */
   customRange: DateRange | undefined;
-  /** The comparison window, always fully bounded. */
+  /**
+   * The comparison window, always fully bounded. It ends, exclusively, on
+   * the instant the current window starts and names the same number of civil
+   * days before it, so no dose can be counted in both periods.
+   */
   previousRange: DateRange;
   /** The raw strings, echoed back so the date inputs keep their values. */
   fromParam: string | null;
@@ -99,27 +114,34 @@ export type AnalyticsQuery = {
  * Turn the request's query string into the windows the analytics queries
  * need. `defaultPeriod` is the user's heatmapPeriod preference, used when
  * `?period=` is absent or outside the allowed set.
+ *
+ * Both windows are civil days in `timezone`, built with `parseDayRangeParam`
+ * and day-key arithmetic. They used to be UTC midnights compared inclusively:
+ * `to=2026-04-15` admitted only a dose at 00:00Z on the 15th, `from` began
+ * at UTC midnight instead of the user's own, and the previous window shared
+ * its last instant (custom) or its whole last day (preset) with the current
+ * one.
  */
 export function resolveAnalyticsQuery(
   searchParams: URLSearchParams,
   defaultPeriod: number,
+  timezone: string,
+  now: Date = new Date(),
 ): AnalyticsQuery {
-  const rawFrom = searchParams.get("from") ?? undefined;
-  const rawTo = searchParams.get("to") ?? undefined;
-  const fromDate = dateParamSchema.parse(rawFrom);
-  const toDate = dateParamSchema.parse(rawTo);
-  const fromParam = fromDate ? (rawFrom ?? null) : null;
-  const toParam = toDate ? (rawTo ?? null) : null;
+  const tz = isSupportedTimezone(timezone) ? timezone : "UTC";
+  const todayKey = isoDayKey(now, tz);
+  const fromParam = dayKeyParam(searchParams.get("from"), todayKey);
+  const toParam = dayKeyParam(searchParams.get("to"), todayKey);
   // An inverted range is treated as unusable input, not silently honoured.
   // Applied, it matches no doses AND mirrors backwards into an equally
   // inverted previous window, so the page renders all-zero with every trend
   // flat — indistinguishable from "you took nothing". The raw strings are
   // still echoed so the date inputs keep what was typed, exactly as a lone
   // `from` is echoed without being applied.
+  const from = fromParam ? parseDayRangeParam(fromParam, tz, "start") : null;
+  const to = toParam ? parseDayRangeParam(toParam, tz, "end") : null;
   const customRange: DateRange | undefined =
-    fromDate && toDate && fromDate.getTime() <= toDate.getTime()
-      ? { from: fromDate, to: toDate }
-      : undefined;
+    fromParam && toParam && from && to && fromParam <= toParam ? { from, to } : undefined;
 
   const periodParam = searchParams.get("period");
   const period =
@@ -127,18 +149,16 @@ export function resolveAnalyticsQuery(
       ? Number(periodParam)
       : clampHeatmapPeriod(defaultPeriod);
 
-  const now = Date.now();
-  const previousRange: DateRange = customRange
-    ? {
-        from: new Date(
-          customRange.from!.getTime() - (customRange.to!.getTime() - customRange.from!.getTime()),
-        ),
-        to: customRange.from!,
-      }
-    : {
-        from: new Date(now - period * 2 * 86400000),
-        to: new Date(now - period * 86400000),
-      };
+  // One boundary: the current window's first instant is the previous
+  // window's exclusive end. The previous start is the same number of civil
+  // days further back, counted in day keys, so a DST transition inside
+  // either window moves neither edge off a local midnight.
+  const boundary = customRange ? from! : presetWindowStart(period, tz, now);
+  const previousDays = customRange ? inclusiveDayCount(fromParam!, toParam!) : period;
+  const previousRange: DateRange = {
+    from: wallClockToInstant(shiftDayKey(isoDayKey(boundary, tz), -previousDays), "00:00", tz),
+    to: boundary,
+  };
 
   return { period, customRange, previousRange, fromParam, toParam };
 }
@@ -150,23 +170,23 @@ type Resolved<T extends (...args: never[]) => unknown> = Awaited<ReturnType<T>>;
  * the number of dates between them, both ends counted. `null` whenever no
  * custom range is in effect, i.e. a preset period owns the page.
  *
- * The keys are the dates the user picked. `dateParamSchema` coerces a bare
- * `YYYY-MM-DD` to UTC midnight, so reading the key back in UTC returns
- * exactly what was typed. They are KEYS (built by `isoDayKey`, never the
- * date-format preference), because the heatmap compares them against the
- * server's day keys; the page turns them into labels itself.
- *
- * What the queries do at the edges of that window is the analytics-window
- * (W1) work and deliberately not decided here: this only stops the page
- * labelling, heatmapping and toggling the preset period while the numbers
- * describe a different window.
+ * The keys are the dates the user picked, read back in the user's zone:
+ * `from` is that zone's midnight on the first day, and `to` is exclusive, so
+ * the last day is the one holding the instant before it. They are KEYS
+ * (built by `isoDayKey`, never the date-format preference), because the
+ * heatmap compares them against the server's day keys; the page turns them
+ * into labels itself.
  */
 export type AnalyticsRangeView = { fromKey: string; toKey: string; days: number };
 
-function customRangeView(customRange: DateRange | undefined): AnalyticsRangeView | null {
+function customRangeView(
+  customRange: DateRange | undefined,
+  timezone: string,
+): AnalyticsRangeView | null {
   if (!customRange?.from || !customRange.to) return null;
-  const fromKey = isoDayKey(customRange.from, "UTC");
-  const toKey = isoDayKey(customRange.to, "UTC");
+  const tz = isSupportedTimezone(timezone) ? timezone : "UTC";
+  const fromKey = isoDayKey(customRange.from, tz);
+  const toKey = isoDayKey(new Date(customRange.to.getTime() - 1), tz);
   return { fromKey, toKey, days: inclusiveDayCount(fromKey, toKey) };
 }
 
@@ -494,7 +514,7 @@ export function composeAnalyticsPageData(input: AnalyticsCompositionInputs) {
     insights,
     streak,
     period,
-    range: customRangeView(customRange),
+    range: customRangeView(customRange, timezone),
     totalDoses,
     avgAdherence,
     trends,

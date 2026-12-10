@@ -392,7 +392,7 @@ describe("the Analytics scene's date range", () => {
     // The default `heatmapPeriod` (schema.ts) is 90, so both a first visit
     // and a press of 90d land on the scene's highlighted preset.
     for (const search of ["", "period=90"]) {
-      const query = resolveAnalyticsQuery(new URLSearchParams(search), 90);
+      const query = resolveAnalyticsQuery(new URLSearchParams(search), 90, WALKTHROUGH_TZ);
       expect(query.period, search).toBe(90);
       const page = composeAnalyticsPageData({
         timezone: WALKTHROUGH_TZ,

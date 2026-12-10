@@ -14,6 +14,15 @@ export type MedicationStatusCounts = {
   takenQuantity: number;
   skippedEvents: number;
   expectedTotal: number;
+  /**
+   * The taken and skipped events inside the days `expectedTotal` charges.
+   * `getPerMedicationStats` sets both: its denominator stops at the start of
+   * today while the factual counts above run on through today. A caller
+   * holding only finished-day figures leaves them out and the factual counts
+   * are scored.
+   */
+  scoredTakenEvents?: number;
+  scoredSkippedEvents?: number;
 };
 
 export type DoseStatusBreakdown = {
@@ -49,8 +58,15 @@ export function missedFor(m: {
   expectedTotal: number;
   takenEvents: number;
   skippedEvents: number;
+  scoredTakenEvents?: number;
+  scoredSkippedEvents?: number;
 }): number {
-  return Math.max(0, m.expectedTotal - m.takenEvents - m.skippedEvents);
+  return Math.max(
+    0,
+    m.expectedTotal -
+      (m.scoredTakenEvents ?? m.takenEvents) -
+      (m.scoredSkippedEvents ?? m.skippedEvents),
+  );
 }
 
 /**
@@ -97,11 +113,14 @@ export function foldDoseStatusBreakdown(
     skippedEvents += m.skippedEvents;
     expectedTotal += m.expectedTotal;
     missedEvents += missedFor(m);
-    creditedTaken += Math.min(m.takenEvents, m.expectedTotal);
+    // Scored, not factual: a dose taken today, which the denominator does not
+    // charge yet, must not settle a miss from a finished day.
+    const scoredTaken = m.scoredTakenEvents ?? m.takenEvents;
+    creditedTaken += Math.min(scoredTaken, m.expectedTotal);
     // The `expectedTotal > 0` guard is what keeps a PRN medication out of
     // the surplus: without it every as-needed dose reads as overuse, which
     // is worse than the pooled figure it replaces.
-    surplusTaken += m.expectedTotal > 0 ? Math.max(0, m.takenEvents - m.expectedTotal) : 0;
+    surplusTaken += m.expectedTotal > 0 ? Math.max(0, scoredTaken - m.expectedTotal) : 0;
   }
 
   return {

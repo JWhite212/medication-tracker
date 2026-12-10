@@ -54,10 +54,11 @@ export const GET: RequestHandler = async ({ locals, url }) => {
   // this was the only window a web user ever saw.
   //
   // The start is local midnight 30 days back. The PDF ends at today's local
-  // midnight (exclusive), i.e. the last 30 COMPLETE days: ending at `now`
-  // makes `clampEffectiveDays` floor the partial today while today's doses
-  // still count (a spurious Overuse line), and ending at tomorrow's midnight
-  // charges today's not-yet-due slots as Missed. The CSV is a data export
+  // midnight (exclusive), i.e. the last 30 COMPLETE days, so its dose table
+  // and its summary cover the same days. (A request that does reach today is
+  // still safe: `getPerMedicationStats` neither charges nor scores an
+  // unfinished day, where it once read today's doses as Overuse or today's
+  // not-yet-due slots as Missed.) The CSV is a data export
   // with no expected-dose arithmetic, so it keeps ending at `now` and still
   // carries today's doses, as it always has. A request naming only `from`
   // keeps ending at `now` too: it asked for "from then on", not for the

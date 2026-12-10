@@ -19,6 +19,8 @@ import type { AnalyticsFilter, InsightInputs } from "$lib/server/analytics";
 // The load reads the clock for the default previous-period window and for
 // the date params' "no later than tomorrow" ceiling, so it is frozen.
 const NOW = new Date("2026-08-21T12:00:00Z");
+// Local (UTC) midnight 90 civil days before NOW's date: the default preset.
+const PRESET_90_START = new Date("2026-05-23T00:00:00Z");
 vi.useFakeTimers({ toFake: ["Date"] });
 vi.setSystemTime(NOW);
 
@@ -49,6 +51,14 @@ type QueryCall = { userId: string; days: number; timezone: string; filter?: Anal
 const dailyCountsCalls: QueryCall[] = [];
 const medStatsCalls: QueryCall[] = [];
 const hourlyCalls: QueryCall[] = [];
+// The detail sections' own queries. They return nothing here (their
+// derivations are covered in analytics-detail*.test.ts) but what the load
+// HANDS them is recorded: a section fed the previous window, every
+// medication, or UTC days still renders, just about the wrong doses.
+const allMedStatsCalls: QueryCall[] = [];
+const doseEventsCalls: QueryCall[] = [];
+const inventoryEventsCalls: QueryCall[] = [];
+const medicationFactsCalls: { userId: string; filter?: AnalyticsFilter }[] = [];
 const insightInputs: InsightInputs[] = [];
 
 vi.mock("$lib/server/db", async () => (await import("./helpers/fake-db")).unusedDb);
@@ -63,11 +73,31 @@ vi.mock("$lib/server/inventory", () => ({
 
 // The raw rows behind the detail sections. Their derivations are covered in
 // analytics-detail.test.ts; here they are empty so this file stays about the
-// composition it characterises.
+// composition it characterises. Call 1 of getDoseEvents is the current
+// window and call 2 the previous one, in the Promise.all's source order.
 vi.mock("$lib/server/analytics/events", () => ({
-  getDoseEvents: async () => [],
-  getInventoryEvents: async () => [],
-  getMedicationFacts: async () => [],
+  getDoseEvents: async (
+    userId: string,
+    days: number,
+    timezone: string,
+    filter?: AnalyticsFilter,
+  ) => {
+    doseEventsCalls.push({ userId, days, timezone, filter });
+    return [];
+  },
+  getInventoryEvents: async (
+    userId: string,
+    days: number,
+    timezone: string,
+    filter?: AnalyticsFilter,
+  ) => {
+    inventoryEventsCalls.push({ userId, days, timezone, filter });
+    return [];
+  },
+  getMedicationFacts: async (userId: string, filter?: AnalyticsFilter) => {
+    medicationFactsCalls.push({ userId, filter });
+    return [];
+  },
 }));
 
 vi.mock("$lib/server/schedules", () => ({
@@ -103,7 +133,10 @@ vi.mock("$lib/server/analytics", async (importOriginal) => {
     ) => {
       // The every-medication call that feeds the detail sections is a third
       // call, told apart by its option so the two windows keep indexes 0 and 1.
-      if (options?.includeAsNeeded) return [];
+      if (options?.includeAsNeeded) {
+        allMedStatsCalls.push({ userId, days, timezone, filter });
+        return [];
+      }
       medStatsCalls.push({ userId, days, timezone, filter });
       return medStatsCalls.length === 1 ? data.medStats : data.prevMedStats;
     },
@@ -144,13 +177,14 @@ type LoadData = {
   };
   from: string;
   to: string;
+  range: { fromKey: string; toKey: string; days: number } | null;
   medications: MedOption[];
   selectedMedIds: string[];
 };
 
-async function runLoad(query = "", heatmapPeriod = 90): Promise<LoadData> {
+async function runLoad(query = "", heatmapPeriod = 90, timezone = "UTC"): Promise<LoadData> {
   return (await load({
-    locals: { user: { id: "u1", timezone: "UTC" } },
+    locals: { user: { id: "u1", timezone } },
     parent: async () => ({ preferences: { heatmapPeriod } }),
     url: new URL(`http://localhost/analytics${query}`),
   } as never)) as LoadData;
@@ -174,6 +208,10 @@ beforeEach(() => {
   dailyCountsCalls.length = 0;
   medStatsCalls.length = 0;
   hourlyCalls.length = 0;
+  allMedStatsCalls.length = 0;
+  doseEventsCalls.length = 0;
+  inventoryEventsCalls.length = 0;
+  medicationFactsCalls.length = 0;
   insightInputs.length = 0;
 });
 
@@ -218,6 +256,49 @@ describe("analytics load: period resolution", () => {
   });
 });
 
+describe("analytics load: one preset boundary per request", () => {
+  // Each query used to work the preset start out again from its own clock, so
+  // a load running across local midnight had queries a day apart. The load
+  // now resolves it once and every windowed query is handed the same instant.
+  it("hands every windowed query the same preset start, and no end", async () => {
+    await runLoad("?period=7");
+
+    const start = new Date("2026-08-14T00:00:00Z");
+    for (const call of [dailyCountsCalls[0], medStatsCalls[0], hourlyCalls[0]]) {
+      expect(call.filter?.from).toEqual(start);
+      expect(call.filter?.to).toBeUndefined();
+    }
+    // ...which is the instant the previous window ends on.
+    expect(dailyCountsCalls[1].filter?.to).toEqual(start);
+  });
+
+  it("hands the current window's queries the request's one clock", async () => {
+    // The stats and the series stop at "today"; each reading its own clock,
+    // a load across local midnight had them a day of expected doses apart.
+    for (const query of ["?period=7", "?from=2026-08-01&to=2026-08-21"]) {
+      dailyCountsCalls.length = 0;
+      medStatsCalls.length = 0;
+      allMedStatsCalls.length = 0;
+      await runLoad(query);
+      for (const call of [dailyCountsCalls[0], medStatsCalls[0], allMedStatsCalls[0]]) {
+        expect(call.filter?.asOf).toEqual(NOW);
+      }
+      // The previous window too: a range of just tomorrow has today as its
+      // previous period, and "is today finished" must have one answer.
+      expect(medStatsCalls[1].filter?.asOf).toEqual(NOW);
+      expect(dailyCountsCalls[1].filter?.asOf).toEqual(NOW);
+    }
+  });
+
+  it("does not turn a preset into a custom range on the page", async () => {
+    // The filter has a `from` either way; only `customRange` says "custom".
+    const d = await runLoad("?period=7");
+    expect(d.range).toBeNull();
+    expect(d.from).toBe("");
+    expect(d.to).toBe("");
+  });
+});
+
 describe("analytics load: date range params", () => {
   it("applies a custom range to the queries and echoes the raw strings back", async () => {
     const d = await runLoad("?from=2026-08-01&to=2026-08-10");
@@ -229,16 +310,24 @@ describe("analytics load: date range params", () => {
     expect(d.to).toBe("2026-08-10");
   });
 
+  // From here on "not applied as a range" means the queries got the PRESET
+  // window: `from` is the preset's own start (the load resolves it once and
+  // hands it over, so `from` is never undefined) and there is no `to`. These
+  // used to assert `from` undefined, which was true only while each query
+  // recomputed the preset start itself.
   it("echoes a lone valid `from` without applying it as a range", async () => {
     const d = await runLoad("?from=2026-08-01");
-    expect(dailyCountsCalls[0].filter?.from).toBeUndefined();
+    expect(dailyCountsCalls[0].filter?.from).toEqual(PRESET_90_START);
+    expect(dailyCountsCalls[0].filter?.to).toBeUndefined();
+    expect(d.range).toBeNull();
     expect(d.from).toBe("2026-08-01");
     expect(d.to).toBe("");
   });
 
   it("drops an unparseable date rather than throwing", async () => {
     const d = await runLoad("?from=not-a-date&to=2026-08-10");
-    expect(dailyCountsCalls[0].filter?.from).toBeUndefined();
+    expect(dailyCountsCalls[0].filter?.from).toEqual(PRESET_90_START);
+    expect(dailyCountsCalls[0].filter?.to).toBeUndefined();
     expect(d.from).toBe("");
     expect(d.to).toBe("2026-08-10");
   });
@@ -246,7 +335,8 @@ describe("analytics load: date range params", () => {
   it("rejects a date earlier than the 2020 floor", async () => {
     const d = await runLoad("?from=2019-12-31&to=2026-08-10");
     expect(d.from).toBe("");
-    expect(dailyCountsCalls[0].filter?.from).toBeUndefined();
+    expect(dailyCountsCalls[0].filter?.from).toEqual(PRESET_90_START);
+    expect(dailyCountsCalls[0].filter?.to).toBeUndefined();
   });
 
   it("rejects a date beyond the future ceiling", async () => {
@@ -285,8 +375,9 @@ describe("analytics load: date range params", () => {
   it("declines to apply a range whose end precedes its start", async () => {
     const d = await runLoad("?from=2026-08-20&to=2026-08-01");
 
-    expect(dailyCountsCalls[0].filter?.from).toBeUndefined();
+    expect(dailyCountsCalls[0].filter?.from).toEqual(PRESET_90_START);
     expect(dailyCountsCalls[0].filter?.to).toBeUndefined();
+    expect(d.range).toBeNull();
     // Echoed, so the date inputs keep what was typed — the same treatment a
     // lone valid `from` gets.
     expect(d.from).toBe("2026-08-20");
@@ -563,5 +654,130 @@ describe("analytics load: insight inputs", () => {
     const d = await runLoad();
     expect(d.streak).toBe(3);
     expect(insightInputs[0].streak).toBe(3);
+  });
+});
+
+describe("analytics load: detail queries", () => {
+  // Each case names a window whose two halves differ, a medication filter and
+  // a zone that is not UTC, then checks every detail query against all three.
+  // The zones are chosen so the windows straddle a DST change: a load that
+  // built either window from fixed 24-hour days, or in UTC, lands on a
+  // different instant.
+  type Case = {
+    name: string;
+    timezone: string;
+    now: string;
+    query: string;
+    current: { from: Date; to: Date | undefined };
+    previous: { from: Date; to: Date };
+  };
+  const cases: Case[] = [
+    {
+      // Auckland went from +12 to +13 at 02:00 on 27 September 2026. The
+      // custom range 28-30 September is in NZDT; the three days before it,
+      // 25-27 September, start in NZST and are 71 hours long.
+      name: "a custom range in Pacific/Auckland, just after spring-forward",
+      timezone: "Pacific/Auckland",
+      now: "2026-10-01T00:30:00Z",
+      query: "?from=2026-09-28&to=2026-09-30&med=med-a",
+      current: {
+        from: new Date("2026-09-27T11:00:00Z"),
+        to: new Date("2026-09-30T11:00:00Z"),
+      },
+      previous: {
+        from: new Date("2026-09-24T12:00:00Z"),
+        to: new Date("2026-09-27T11:00:00Z"),
+      },
+    },
+    {
+      // New York went from -4 to -5 at 02:00 on 1 November 2026. "Now" is
+      // noon EST on 4 November, so the 7-day preset starts at midnight EDT
+      // on 28 October and the previous seven days are all in EDT.
+      name: "a 7-day preset in America/New_York, across fall-back",
+      timezone: "America/New_York",
+      now: "2026-11-04T17:00:00Z",
+      query: "?period=7&med=med-a",
+      current: { from: new Date("2026-10-28T04:00:00Z"), to: undefined },
+      previous: {
+        from: new Date("2026-10-21T04:00:00Z"),
+        to: new Date("2026-10-28T04:00:00Z"),
+      },
+    },
+  ];
+
+  for (const c of cases) {
+    describe(c.name, () => {
+      async function run() {
+        vi.setSystemTime(new Date(c.now));
+        await runLoad(c.query, 90, c.timezone);
+      }
+      const currentFilter = { ...c.current, medicationIds: ["med-a"] };
+      const previousFilter = { ...c.previous, medicationIds: ["med-a"] };
+      // `toEqual` treats a missing key and an undefined one alike, so the
+      // preset's absent `to` is pinned separately.
+      function expectWindow(filter: AnalyticsFilter | undefined, expected: typeof currentFilter) {
+        expect(filter?.from).toEqual(expected.from);
+        expect(filter?.to).toEqual(expected.to);
+        expect(filter?.medicationIds).toEqual(expected.medicationIds);
+      }
+
+      it("reads the current window's dose events first and the previous window's second", async () => {
+        await run();
+        expect(doseEventsCalls).toHaveLength(2);
+        expectWindow(doseEventsCalls[0].filter, currentFilter);
+        expectWindow(doseEventsCalls[1].filter, previousFilter);
+        for (const call of doseEventsCalls) {
+          expect(call.userId).toBe("u1");
+          expect(call.timezone).toBe(c.timezone);
+          expect(call.days).toBe(c.query.includes("period=7") ? 7 : 90);
+        }
+      });
+
+      it("reads inventory events for the current window, in the account's zone", async () => {
+        await run();
+        expect(inventoryEventsCalls).toHaveLength(1);
+        expectWindow(inventoryEventsCalls[0].filter, currentFilter);
+        expect(inventoryEventsCalls[0].userId).toBe("u1");
+        expect(inventoryEventsCalls[0].timezone).toBe(c.timezone);
+      });
+
+      it("reads medication facts for the selected medications only", async () => {
+        await run();
+        expect(medicationFactsCalls).toHaveLength(1);
+        expect(medicationFactsCalls[0].userId).toBe("u1");
+        expectWindow(medicationFactsCalls[0].filter, currentFilter);
+      });
+
+      it("reads the every-medication stats for the current window, in the account's zone", async () => {
+        await run();
+        expect(allMedStatsCalls).toHaveLength(1);
+        expectWindow(allMedStatsCalls[0].filter, currentFilter);
+        expect(allMedStatsCalls[0].userId).toBe("u1");
+        expect(allMedStatsCalls[0].timezone).toBe(c.timezone);
+      });
+
+      it("gives the headline queries the same two windows and zone", async () => {
+        await run();
+        expectWindow(dailyCountsCalls[0].filter, currentFilter);
+        expectWindow(dailyCountsCalls[1].filter, previousFilter);
+        expectWindow(medStatsCalls[0].filter, currentFilter);
+        expectWindow(medStatsCalls[1].filter, previousFilter);
+        for (const call of [...dailyCountsCalls, ...medStatsCalls, ...hourlyCalls]) {
+          expect(call.timezone).toBe(c.timezone);
+        }
+      });
+    });
+  }
+
+  it("passes no medication filter to the detail queries when none is selected", async () => {
+    await runLoad("?period=7");
+    for (const call of [
+      ...doseEventsCalls,
+      ...inventoryEventsCalls,
+      ...medicationFactsCalls,
+      ...allMedStatsCalls,
+    ]) {
+      expect(call.filter?.medicationIds).toBeUndefined();
+    }
   });
 });

@@ -1,6 +1,12 @@
 <script lang="ts">
   import GlassCard from "$components/ui/GlassCard.svelte";
-  import { bucketTrend, buildTrendChartShape } from "$lib/utils/trend-chart";
+  import {
+    bucketTrend,
+    buildTrendChartShape,
+    measuredTrendValues,
+    trendIsDrawn,
+    trendSpansYears,
+  } from "$lib/utils/trend-chart";
   import { dayKeyLabel, plural } from "$lib/utils/analytics-format";
   import type { DateFormat } from "$lib/utils/time";
 
@@ -11,7 +17,7 @@
   }: {
     id: string;
     /** `getDailyAdherenceSeries`: one point per civil day, oldest first. */
-    series: { date: string; expected: number; adherence: number }[];
+    series: { date: string; credited: number; expectedExact: number }[];
     dateFormat: DateFormat;
   } = $props();
 
@@ -24,31 +30,38 @@
   const plan = $derived(bucketTrend(series));
   const weekly = $derived(plan.size === 7);
   const values = $derived(plan.points.map((p) => p.value));
-  const measured = $derived(values.filter((v): v is number => v !== null));
+  const measured = $derived(measuredTrendValues(plan));
+  // The page's jump link reads the same `trendIsDrawn`, so it cannot drift.
+  const drawn = $derived(trendIsDrawn(plan));
   const shape = $derived(buildTrendChartShape(values, W, H));
 
   const first = $derived(plan.points[0]?.from);
   const last = $derived(plan.points[plan.points.length - 1]?.to);
   const middle = $derived(plan.points[Math.floor((plan.points.length - 1) / 2)]?.from);
 
+  // The year only when the labels would otherwise be ambiguous: a range that
+  // crosses a new year, where "10 Dec" names two different days.
+  const label = (key: string) => dayKeyLabel(key, dateFormat, { year: trendSpansYears(plan) });
+
   const summary = $derived(
     measured.length === 0
       ? ""
-      : `${weekly ? "Weekly" : "Daily"} adherence from ${dayKeyLabel(first, dateFormat)} to ${dayKeyLabel(last, dateFormat)}: ` +
+      : `${weekly ? "Weekly" : "Daily"} adherence from ${label(first)} to ${label(last)}: ` +
           `lowest ${Math.min(...measured)}%, highest ${Math.max(...measured)}%, ` +
           `over ${plural(measured.length, weekly ? "week" : "day")} with a scheduled dose.`,
   );
 </script>
 
-{#if measured.length > 1}
+{#if drawn}
   <GlassCard>
     <h2 {id} class="mb-1 scroll-mt-6 text-lg font-semibold">Adherence over time</h2>
     <p class="text-text-muted mb-4 text-xs">
       {#if weekly}
         Each week's scheduled doses taken, in weeks counted from the first day shown. The line
-        breaks on weeks with nothing scheduled.
+        breaks on weeks with nothing scheduled. Today is left out until it is over.
       {:else}
-        Each day's scheduled doses taken. The line breaks on days with nothing scheduled.
+        Each day's scheduled doses taken. The line breaks on days with nothing scheduled, and today
+        is left out until it is over.
       {/if}
     </p>
     <div class="flex gap-2">
@@ -105,9 +118,9 @@
           {/each}
         </svg>
         <div class="text-text-muted mt-1 flex justify-between text-[10px]" aria-hidden="true">
-          <span>{dayKeyLabel(first, dateFormat)}</span>
-          {#if plan.points.length > 2}<span>{dayKeyLabel(middle, dateFormat)}</span>{/if}
-          <span>{dayKeyLabel(last, dateFormat)}</span>
+          <span>{label(first)}</span>
+          {#if plan.points.length > 2}<span>{label(middle)}</span>{/if}
+          <span>{label(last)}</span>
         </div>
       </div>
     </div>

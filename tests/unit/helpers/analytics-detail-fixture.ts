@@ -2,6 +2,39 @@ import type {
   AnalyticsCompositionInputs,
   composeAnalyticsPageData,
 } from "$lib/server/analytics/page-data";
+import type { DailyAdherencePoint } from "$lib/server/analytics";
+import { dayScore } from "$lib/utils/trend-chart";
+
+/**
+ * One day of `getDailyAdherenceSeries`, built the way the query builds it:
+ * the rounded display fields derived from the exact pair, and every
+ * medication day-attributable unless `attributable` says otherwise.
+ */
+export function seriesDay(
+  date: string,
+  expected: number,
+  credited: number,
+  over: Partial<Pick<DailyAdherencePoint, "doseCount" | "attributable" | "finished">> = {},
+): DailyAdherencePoint {
+  const point = {
+    credited,
+    expectedExact: expected,
+    attributable: over.attributable ?? { credited, expected },
+  };
+  // The day's percent comes from `dayScore`, as it does in the query.
+  const scored = dayScore(point);
+  return {
+    date,
+    doseCount: over.doseCount ?? credited,
+    finished: over.finished ?? true,
+    expected: Math.round(expected * 10) / 10,
+    adherence:
+      scored.expected > 0
+        ? Math.min(100, Math.round((scored.credited / scored.expected) * 100))
+        : 0,
+    ...point,
+  };
+}
 
 /**
  * The detail sections' inputs and payload for a test that is about something
@@ -19,6 +52,8 @@ export const emptyDetailInputs = {
   inventoryEvents: [],
   medicationFacts: [],
   window: { from: new Date("2026-01-01T00:00:00Z"), to: null },
+  // After every day any fixture names, so no fixture day is "today".
+  todayKey: "2027-06-01",
 } satisfies Partial<AnalyticsCompositionInputs>;
 
 type Detail = ReturnType<typeof composeAnalyticsPageData>["detail"];
@@ -45,6 +80,8 @@ export const emptyDetail: Detail = {
       previous: null,
     },
   ],
+  comparisonWindow: { kind: "preset", days: 30 },
+  todayKey: "2027-06-01",
   hasPrevious: false,
   runs: { totalDays: 0, activeDays: 0, longestStreak: null, longestBreak: null },
   weekdayAdherence: Array.from({ length: 7 }, (_, dayOfWeek) => ({
@@ -52,6 +89,7 @@ export const emptyDetail: Detail = {
     adherence: null,
     days: 0,
   })),
+  weekdayAdherenceOmits: false,
   skipsByWeekday: [0, 0, 0, 0, 0, 0, 0],
   weekGrid: Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0)),
   timing: null,

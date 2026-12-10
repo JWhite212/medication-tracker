@@ -30,6 +30,7 @@ import {
 import { isSupportedTimezone } from "$lib/utils/timezones";
 import {
   adherenceByWeekday,
+  weekdayAdherenceOmits,
   fixedTimeTargetsByMedication,
   medicationDetails,
   planBuckets,
@@ -100,9 +101,30 @@ export type AnalyticsQuery = {
    */
   customRange: DateRange | undefined;
   /**
+   * The first instant of the current window, custom or preset: local midnight
+   * of its first civil day. Resolved ONCE, from this request's `now`, and
+   * handed to every query as `filter.from`, so no query works the preset
+   * boundary out again from a later clock. They each used to, and a load that
+   * straddled local midnight ran some queries over a window starting a day
+   * later than the others.
+   */
+  windowStart: Date;
+  /**
+   * That `now` itself. The load puts it on the current window's filter as
+   * `asOf`, so every query that stops at "today" stops at the same today.
+   */
+  asOf: Date;
+  /** Today's civil day key in the account's zone, from the same `now`. */
+  todayKey: string;
+  /**
    * The comparison window, always fully bounded. It ends, exclusively, on
-   * the instant the current window starts and names the same number of civil
-   * days before it, so no dose can be counted in both periods.
+   * the instant the current window starts, so no dose can be counted in both
+   * periods.
+   *
+   * The two are NOT the same length for a preset. The current window is the
+   * `period` full civil days before today PLUS today so far; the previous
+   * one is the `period` full days before that. A custom range is compared
+   * with the same number of civil days before it.
    */
   previousRange: DateRange;
   /** The raw strings, echoed back so the date inputs keep their values. */
@@ -160,7 +182,16 @@ export function resolveAnalyticsQuery(
     to: boundary,
   };
 
-  return { period, customRange, previousRange, fromParam, toParam };
+  return {
+    period,
+    customRange,
+    windowStart: boundary,
+    asOf: now,
+    todayKey,
+    previousRange,
+    fromParam,
+    toParam,
+  };
 }
 
 type Resolved<T extends (...args: never[]) => unknown> = Awaited<ReturnType<T>>;
@@ -221,7 +252,19 @@ export type AnalyticsCompositionInputs = {
   medicationFacts: MedicationFact[];
   /** `analyticsWindow` for the current window: the span the queries covered. */
   window: { from: Date; to: Date | null };
+  /** `resolveAnalyticsQuery`'s `todayKey`: the account's civil day right now. */
+  todayKey: string;
 };
+
+/**
+ * What the two compared periods ARE, for the comparison card's caption.
+ *
+ * A preset and a custom range are compared differently and the card has to
+ * say which: under a preset the current period is `days` full civil days
+ * plus today so far, against the `days` full days before it; a custom range
+ * is compared with the same number of civil days before it.
+ */
+export type ComparisonWindow = { kind: "preset" | "custom"; days: number };
 
 /** One row of the period-over-period table. `null` = nothing to measure. */
 export type ComparisonRow = {
@@ -254,6 +297,8 @@ function composeDetail(
 ) {
   const {
     timezone,
+    period,
+    customRange,
     medicationOptions,
     medStats,
     prevMedStats,
@@ -267,6 +312,7 @@ function composeDetail(
     inventoryEvents,
     medicationFacts,
     window,
+    todayKey,
   } = input;
 
   // Whether ANY adherence figure means something. An as-needed-only account
@@ -356,20 +402,31 @@ function composeDetail(
     },
   ];
 
+  const custom = customRangeView(customRange, timezone);
+  const comparisonWindow: ComparisonWindow = custom
+    ? { kind: "custom", days: custom.days }
+    : { kind: "preset", days: period };
+
   return {
     adherenceApplies,
     bucketDays: plan.size,
     comparison,
+    comparisonWindow,
+    // The account's civil day, so a label can tell this year from another.
+    todayKey,
     hasPrevious,
     runs,
-    weekdayAdherence: adherenceByWeekday(dailyAdherence),
+    weekdayAdherence: adherenceByWeekday(dailyAdherence, todayKey),
+    // True when a medication taken less often than daily was expecting doses
+    // in the window and the weekday figures left it out; the card says so.
+    weekdayAdherenceOmits: weekdayAdherenceOmits(dailyAdherence, todayKey),
     skipsByWeekday: skipsByWeekday(doseEvents, timezone),
     weekGrid: weekGrid(doseEvents, timezone),
     timing,
     medications,
     asNeeded,
     sideEffects,
-    stock: stockHistory(inventoryEvents, medicationFacts),
+    stock: stockHistory(inventoryEvents, medicationFacts, window.from),
     activity: recentActivity({
       events: doseEvents,
       inventoryEvents,

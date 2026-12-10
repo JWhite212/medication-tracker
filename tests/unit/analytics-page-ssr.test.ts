@@ -12,7 +12,7 @@ import { ssrDocument, runAxe, evaluatedRules } from "./helpers/axe-ssr";
 import { textOf } from "./helpers/dom-names";
 import { STATUS_TOKEN } from "./helpers/status-token";
 import { preferencesFixture } from "./helpers/preferences-fixture";
-import { emptyDetail } from "./helpers/analytics-detail-fixture";
+import { emptyDetail, seriesDay } from "./helpers/analytics-detail-fixture";
 
 /**
  * Analytics reports numbers; it does not judge them. A 42% average printed
@@ -63,10 +63,7 @@ const data = {
     doses: { direction: "up", percent: 9 },
     perMedication: [{ medicationId: "m1", trend: { direction: "down", percent: 6 } }],
   },
-  dailyAdherence: [
-    { date: "2026-10-14", doseCount: 2, expected: 3, adherence: 67 },
-    { date: "2026-10-15", doseCount: 3, expected: 3, adherence: 100 },
-  ],
+  dailyAdherence: [seriesDay("2026-10-14", 3, 2), seriesDay("2026-10-15", 3, 3)],
   dailyCounts: [],
   medStats: [
     {

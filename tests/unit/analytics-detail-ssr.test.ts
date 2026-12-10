@@ -11,7 +11,7 @@ import { ssrDocument, runAxe, evaluatedRules } from "./helpers/axe-ssr";
 import { textOf } from "./helpers/dom-names";
 import { STATUS_TOKEN } from "./helpers/status-token";
 import { preferencesFixture } from "./helpers/preferences-fixture";
-import { emptyDetail } from "./helpers/analytics-detail-fixture";
+import { emptyDetail, seriesDay } from "./helpers/analytics-detail-fixture";
 import { toneClass } from "$lib/utils/status-tone";
 
 type Data = ComponentProps<typeof Page>["data"];
@@ -45,9 +45,9 @@ const base = {
     perMedication: [],
   },
   dailyAdherence: [
-    { date: "2026-10-01", doseCount: 1, expected: 1, adherence: 100 },
-    { date: "2026-10-02", doseCount: 0, expected: 0, adherence: 0 },
-    { date: "2026-10-03", doseCount: 1, expected: 2, adherence: 50 },
+    seriesDay("2026-10-01", 1, 1),
+    seriesDay("2026-10-02", 0, 0),
+    seriesDay("2026-10-03", 2, 1),
   ],
   dailyCounts: [],
   medStats: [],
@@ -278,6 +278,15 @@ describe("the analytics page with every detail section", () => {
     expect(textOf(card)).toContain("Mon 1");
   });
 
+  it("says under the weekday chart when a medication was left out of it", () => {
+    const NOTE =
+      "Medications taken every few days, with no set weekday, are left out of this chart.";
+    expect(textOf(cardOf(doc, "Consistency"))).not.toContain(NOTE);
+
+    const omitting = page({ detail: { ...fullDetail, weekdayAdherenceOmits: true } }).doc;
+    expect(textOf(cardOf(omitting, "Consistency"))).toContain(NOTE);
+  });
+
   it("describes timing in words, with each bucket's count and share", () => {
     const card = cardOf(doc, "Timing against schedule");
     expect(textOf(card)).toContain("12 min late");
@@ -351,7 +360,47 @@ describe("the analytics page with every detail section", () => {
   });
 
   it("holds nothing focusable but links, buttons, inputs and summaries", () => {
-    expect(doc.querySelectorAll("h2[tabindex]")).toHaveLength(0);
+    // Over the whole rendered page, not one selector. A tab stop is either a
+    // natively focusable control or anything given a non-negative tabindex.
+    const NATIVE = new Set(["a", "button", "input", "select", "textarea", "summary"]);
+    const describeEl = (el: Element) =>
+      `<${el.tagName.toLowerCase()} tabindex="${el.getAttribute("tabindex")}"> ${textOf(el).slice(0, 40)}`;
+
+    // 1. No tab stop made by tabindex on anything else. tabindex="-1" (the
+    //    h1, which is a focus target and not a tab stop) is allowed.
+    const madeFocusable = [...doc.querySelectorAll("[tabindex]")].filter(
+      (el) => Number(el.getAttribute("tabindex")) >= 0 && !NATIVE.has(el.tagName.toLowerCase()),
+    );
+    expect(madeFocusable.map(describeEl)).toEqual([]);
+
+    // 2. No tabindex at all, even -1, on a picture or inside one: the charts
+    //    and the week grid are images with a text alternative beside them,
+    //    and a focusable cell would be a stop with no name and no action.
+    const inPictures = [
+      ...doc.querySelectorAll(
+        'svg[tabindex], svg [tabindex], [role="img"][tabindex], [role="img"] [tabindex]',
+      ),
+    ];
+    expect(inPictures.map(describeEl)).toEqual([]);
+    // The week grid specifically, and proof the selector found it: 7 x 24 cells.
+    const grid = cardOf(doc, "Week at a glance").querySelector('[role="img"]')!;
+    const gridCells = [...grid.querySelectorAll("[title]")];
+    expect(gridCells).toHaveLength(7 * 24);
+    expect(gridCells.filter((cell) => cell.hasAttribute("tabindex"))).toEqual([]);
+
+    // 3. Nothing focusable by other means.
+    expect(
+      doc.querySelectorAll(
+        "[contenteditable], iframe, embed, object, audio[controls], video[controls], area[href]",
+      ),
+    ).toHaveLength(0);
+
+    // 4. And the page does have tab stops, so the lists above are not empty
+    //    because the document failed to parse.
+    expect(doc.querySelectorAll("a[href], button, input, select, summary").length).toBeGreaterThan(
+      5,
+    );
+    expect(doc.querySelector("h1")?.getAttribute("tabindex")).toBe("-1");
   });
 
   it("passes axe on names and ARIA", async () => {
@@ -417,14 +466,140 @@ describe("the activity list and stock card at their edges", () => {
   });
 });
 
+describe("the comparison card's caption", () => {
+  const caption = (comparisonWindow: Detail["comparisonWindow"]) =>
+    textOf(
+      cardOf(
+        page({ detail: { ...fullDetail, comparisonWindow } }).doc,
+        "Compared with the previous period",
+      ).querySelector("p")!,
+    );
+
+  it("says a preset is full days plus today so far, against the full days before", () => {
+    expect(caption({ kind: "preset", days: 30 })).toBe(
+      "This period is the last 30 full days plus today so far. The previous period is the 30 full days before it.",
+    );
+  });
+
+  it("says a custom range is compared with the same number of days before it", () => {
+    expect(caption({ kind: "custom", days: 10 })).toBe(
+      "The previous period is the 10 days before this range.",
+    );
+    expect(caption({ kind: "custom", days: 1 })).toBe(
+      "The previous period is the 1 day before this range.",
+    );
+  });
+});
+
+describe("the medication detail rows at their edges", () => {
+  const factOf = (over: Record<string, unknown>, label: string) => {
+    const { doc } = page(over);
+    const dt = [...cardOf(doc, "Medication detail").querySelectorAll("dt")].find(
+      (el) => textOf(el) === label,
+    )!;
+    return [...dt.parentElement!.querySelectorAll("dd")].map(textOf);
+  };
+  const withMed = (med: Partial<Detail["medications"][number]>, todayKey = "2026-10-04") => ({
+    detail: { ...fullDetail, todayKey, medications: [{ ...fullDetail.medications[0], ...med }] },
+  });
+
+  it("sets taken beside scheduled, never as a share of it", () => {
+    // Today's doses count as taken; scheduled covers whole days only.
+    const [, note] = factOf(
+      withMed({ takenEvents: 8, expectedTotal: 7, adherence: 100 }),
+      "Adherence",
+    );
+    expect(note).toBe("8 taken · 7 scheduled");
+  });
+
+  it("gives Last taken a year only when it is not this year", () => {
+    expect(factOf(withMed({}, "2026-10-04"), "Last taken")[0]).toBe("3 Oct");
+    expect(factOf(withMed({}, "2027-01-02"), "Last taken")[0]).toBe("3 Oct 2026");
+  });
+
+  it("reads both years in the account's timezone", () => {
+    // 23:30 UTC on 31 Dec 2026 is already 1 Jan 2027 in Auckland.
+    const med = withMed({ lastTakenAt: new Date("2026-12-31T23:30:00Z") }, "2027-01-02");
+    expect(
+      factOf({ ...med, user: { ...user, timezone: "Pacific/Auckland" } }, "Last taken")[0],
+    ).toBe("1 Jan");
+    expect(factOf(med, "Last taken")[0]).toBe("31 Dec 2026");
+  });
+});
+
+describe("the stock card when doses were returned", () => {
+  it("reads a negative net as doses returned, never as a negative number taken", () => {
+    const stock = [
+      { ...fullDetail.stock[0], refills: 0, refillUnits: 0, lastRefillAt: null, dosesDeducted: -1 },
+    ];
+    const text = textOf(
+      cardOf(page({ detail: { ...fullDetail, stock } }).doc, "Stock and refills"),
+    );
+    expect(text).toContain("1 returned to stock by dose changes");
+    expect(text).not.toContain("taken from stock");
+    expect(text).not.toMatch(/[-−]1/);
+  });
+});
+
+describe("the adherence trend across a new year", () => {
+  const from = (start: number, length: number) =>
+    Array.from({ length }, (_, i) =>
+      seriesDay(new Date(start + i * 86_400_000).toISOString().slice(0, 10), 1, 1),
+    );
+  const trendOf = (dailyAdherence: unknown) =>
+    cardOf(page({ dailyAdherence, detail: fullDetail }).doc, "Adherence over time");
+  const axis = (card: Element) =>
+    [...card.querySelectorAll('div[aria-hidden="true"]')].at(-1)!.querySelectorAll("span");
+
+  it("shows the year in the name and on the axis when the first and last day differ in it", () => {
+    // The 1y preset on 10 Dec 2026: 365 full days plus today.
+    const card = trendOf(from(Date.UTC(2025, 11, 10), 366));
+    expect(card.querySelector('svg[role="img"]')!.getAttribute("aria-label")).toMatch(
+      /^Weekly adherence from 10 Dec 2025 to 10 Dec 2026: /,
+    );
+    const labels = [...axis(card)].map(textOf);
+    expect(labels).toHaveLength(3);
+    expect(labels[0]).toBe("10 Dec 2025");
+    expect(labels[2]).toBe("10 Dec 2026");
+    expect(labels[1]).toMatch(/ 2026$/);
+  });
+
+  it("leaves the year off inside one calendar year", () => {
+    const card = trendOf(from(Date.UTC(2026, 0, 1), 30));
+    expect(card.querySelector('svg[role="img"]')!.getAttribute("aria-label")).toMatch(
+      /^Daily adherence from 1 Jan to 30 Jan: /,
+    );
+    expect([...axis(card)].map(textOf).join(" ")).not.toMatch(/20\d\d/);
+  });
+});
+
+describe("the Over time jump link", () => {
+  const key = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+  // A year of days, pooled by week. Only the listed days expected a dose.
+  const year = (expecting: number[]) =>
+    Array.from({ length: 365 }, (_, i) => seriesDay(key(i), expecting.includes(i) ? 1 : 0, 0));
+  const overTime = (dailyAdherence: unknown) => {
+    const { doc } = page({ dailyAdherence, detail: fullDetail });
+    return {
+      link: navLinks(doc).some(([label]) => label === "Over time"),
+      section: headings(doc).includes("Adherence over time"),
+    };
+  };
+
+  it("is not offered when two scheduled days fall in one week and the chart has one point", () => {
+    expect(overTime(year([3, 4]))).toEqual({ link: false, section: false });
+  });
+
+  it("is offered once two weeks are measured", () => {
+    expect(overTime(year([3, 10]))).toEqual({ link: true, section: true });
+  });
+});
+
 describe("the adherence trend over a long range", () => {
   const key = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
-  const longSeries = Array.from({ length: 365 }, (_, i) => ({
-    date: key(i),
-    doseCount: 1,
-    expected: 1,
-    adherence: i < 7 ? 0 : 100,
-  }));
+  const longSeries = Array.from({ length: 365 }, (_, i) =>
+    seriesDay(key(i), 1, i < 7 ? 0 : 1, { doseCount: 1 }),
+  );
   const trendOf = (dailyAdherence: unknown) =>
     cardOf(page({ dailyAdherence, detail: fullDetail }).doc, "Adherence over time");
 
@@ -452,7 +627,9 @@ describe("the adherence trend over a long range", () => {
 describe("the analytics page for an as-needed-only account", () => {
   const { doc } = page({
     avgAdherence: 0,
-    dailyAdherence: base.dailyAdherence.map((d) => ({ ...d, expected: 0, adherence: 0 })),
+    dailyAdherence: base.dailyAdherence.map((d) =>
+      seriesDay(d.date, 0, 0, { doseCount: d.doseCount }),
+    ),
     detail: { ...fullDetail, adherenceApplies: false, timing: null },
   });
 
@@ -555,5 +732,31 @@ describe("the side-effects card", () => {
     expect(textOf(severeOf(withSeverity(1).doc))).toBe("Severe 1");
     expect([...severeOf(withSeverity(0).doc).classList]).not.toContain(wrong);
     expect(withSeverity(0).html.match(STATUS_TOKEN) ?? []).toEqual([]);
+  });
+});
+
+describe("today, which is not finished", () => {
+  const today = seriesDay("2026-10-16", 0, 0, { doseCount: 1, finished: false });
+  const sparkOf = (dailyAdherence: unknown) =>
+    page({ dailyAdherence, detail: fullDetail }).doc.querySelector(
+      'svg[aria-label="Daily adherence over period"]',
+    );
+
+  it("is left off the headline adherence sparkline", () => {
+    const finished = [seriesDay("2026-10-14", 3, 1), seriesDay("2026-10-15", 3, 3)];
+    // With today on the end the line fell back to 0 for a day nobody has
+    // missed; it is the same line as the two finished days alone.
+    expect(sparkOf([...finished, today])!.innerHTML).toBe(sparkOf(finished)!.innerHTML);
+    // One finished day is not a line.
+    expect(sparkOf([finished[0], today])).toBeNull();
+  });
+
+  it("says under the trend that today is left out", () => {
+    const days = [seriesDay("2026-10-14", 3, 1), seriesDay("2026-10-15", 3, 3), today];
+    const card = cardOf(
+      page({ dailyAdherence: days, detail: fullDetail }).doc,
+      "Adherence over time",
+    );
+    expect(textOf(card)).toContain("today is left out until it is over");
   });
 });

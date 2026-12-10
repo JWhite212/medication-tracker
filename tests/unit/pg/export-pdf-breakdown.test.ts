@@ -212,3 +212,73 @@ describe("the clinician PDF's adherence summary", () => {
     });
   });
 });
+
+// The export route's `to` is the EXCLUSIVE start of the day after the last
+// one requested, and both of the report's queries have to read it that way:
+// the dose table with its own `lt`, the summary through `doseLogScope`. A
+// dose exactly on the bound is reachable, because CSV import stores a `00:00`
+// row at local midnight, millisecond zero. If the two queries disagreed about
+// it the summary would count a dose the table beneath it does not list, on a
+// document a clinician reads line by line.
+describe("the clinician PDF's window bounds, on the real predicates", () => {
+  // 1-30 August 2026 for an Auckland account (UTC+12 in August): local
+  // midnights, so neither bound is a UTC midnight.
+  const TZ = "Pacific/Auckland";
+  const AUG_FROM = new Date("2026-07-31T12:00:00Z");
+  const AUG_TO = new Date("2026-08-30T12:00:00Z");
+
+  /**
+   * The dose table's lines. Each names its medication after a date and a
+   * time; the medication list's own line for it starts with a bullet.
+   */
+  const doseLines = () =>
+    textCalls.filter((line) => line.includes("Scheduled sched") && !line.startsWith("•"));
+
+  async function report() {
+    await generateReport("u1", TZ, AUG_FROM, AUG_TO, "", "24h", "DD/MM/YYYY");
+  }
+
+  it("leaves a dose exactly on the exclusive `to` out of the table and the summary alike", async () => {
+    await seedScheduledMed("sched");
+    await pgDb.seedDose({ medicationId: "sched", takenAt: new Date("2026-08-15T20:00:00Z") });
+    // 00:00:00.000 on 31 August, Auckland: the first instant after the range.
+    await pgDb.seedDose({ medicationId: "sched", takenAt: AUG_TO });
+
+    await report();
+
+    expect(doseLines()).toHaveLength(1);
+    expect(doseLines()[0]).toContain("16 Aug 2026 8:00");
+    expect(textCalls.some((line) => line.includes("31 Aug 2026"))).toBe(false);
+    expect(summaryBlock()).toContain("Taken events: 1");
+    expect(summaryBlock()).toContain("Taken quantity: 1");
+  });
+
+  it("keeps a dose one millisecond before `to` in both", async () => {
+    await seedScheduledMed("sched");
+    await pgDb.seedDose({ medicationId: "sched", takenAt: new Date("2026-08-15T20:00:00Z") });
+    // 23:59:59.999 on 30 August, Auckland: the last instant inside the range.
+    await pgDb.seedDose({ medicationId: "sched", takenAt: new Date(AUG_TO.getTime() - 1) });
+
+    await report();
+
+    expect(doseLines()).toHaveLength(2);
+    // Newest first.
+    expect(doseLines()[0]).toContain("30 Aug 2026 23:59");
+    expect(summaryBlock()).toContain("Taken events: 2");
+    expect(summaryBlock()).toContain("Taken quantity: 2");
+  });
+
+  it("treats `from` as inclusive in both: on it is in, a millisecond before is out", async () => {
+    await seedScheduledMed("sched");
+    // 00:00:00.000 on 1 August, Auckland.
+    await pgDb.seedDose({ medicationId: "sched", takenAt: AUG_FROM });
+    await pgDb.seedDose({ medicationId: "sched", takenAt: new Date(AUG_FROM.getTime() - 1) });
+
+    await report();
+
+    expect(doseLines()).toHaveLength(1);
+    expect(doseLines()[0]).toContain("Sat, 1 Aug 2026 0:00");
+    expect(textCalls.some((line) => line.includes("31 Jul 2026"))).toBe(false);
+    expect(summaryBlock()).toContain("Taken events: 1");
+  });
+});

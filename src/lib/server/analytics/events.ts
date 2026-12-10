@@ -83,6 +83,7 @@ export async function getMedicationFacts(userId: string, filter?: AnalyticsFilte
       colour: medications.colour,
       isArchived: medications.isArchived,
       startedAt: medications.startedAt,
+      endedAt: medications.endedAt,
       archivedAt: medications.archivedAt,
       inventoryCount: medications.inventoryCount,
     })

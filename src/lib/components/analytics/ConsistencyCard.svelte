@@ -10,6 +10,7 @@
     streak,
     runs,
     weekdayAdherence,
+    weekdayAdherenceOmits = false,
     skipsByWeekday,
     dateFormat,
   }: {
@@ -17,6 +18,8 @@
     streak: number;
     runs: { totalDays: number; activeDays: number; longestStreak: Run; longestBreak: Run };
     weekdayAdherence: { dayOfWeek: number; adherence: number | null; days: number }[];
+    /** A medication on an interval longer than a day was left out of the weekdays. */
+    weekdayAdherenceOmits?: boolean;
     skipsByWeekday: number[];
     dateFormat: DateFormat;
   } = $props();
@@ -89,6 +92,11 @@
           </div>
         {/each}
       </div>
+      {#if weekdayAdherenceOmits}
+        <p class="text-text-muted mt-3 text-xs">
+          Medications taken every few days, with no set weekday, are left out of this chart.
+        </p>
+      {/if}
     {/if}
 
     {#if skippedDays.length > 0}

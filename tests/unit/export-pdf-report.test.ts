@@ -196,8 +196,10 @@ describe("generateReport — the reporting period it claims to cover", () => {
     // The table's query and `doseLogScope` both compare with `lt`, so the
     // summary is handed the same exclusive bound. A dose landing exactly on it
     // is in neither — reachable, because CSV import stores a `00:00` row at
-    // exactly local midnight. `tests/unit/pg/export-pdf-breakdown.test.ts`
-    // runs the real predicate.
+    // exactly local midnight. This test only pins what the summary is HANDED;
+    // "the PDF's window bounds, on the real predicates" in
+    // `tests/unit/pg/export-pdf-breakdown.test.ts` seeds a dose on the bound
+    // and one a millisecond inside it and runs both real queries.
     await generateReport("user_1", "UTC", from, to, undefined, "24h", "DD/MM/YYYY");
 
     expect(breakdownCalls).toHaveLength(1);

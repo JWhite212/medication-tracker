@@ -1,6 +1,6 @@
 <script lang="ts">
   import GlassCard from "$components/ui/GlassCard.svelte";
-  import { changeLabel } from "$lib/utils/analytics-format";
+  import { changeLabel, plural } from "$lib/utils/analytics-format";
 
   type Row = {
     key: string;
@@ -15,7 +15,25 @@
     rows,
     hasPrevious,
     currentLabel,
-  }: { id: string; rows: Row[]; hasPrevious: boolean; currentLabel: string } = $props();
+    window,
+  }: {
+    id: string;
+    rows: Row[];
+    hasPrevious: boolean;
+    currentLabel: string;
+    /** `detail.comparisonWindow`: what the two periods are, which differs. */
+    window: { kind: "preset" | "custom"; days: number };
+  } = $props();
+
+  // A preset's two periods are NOT the same length: this one runs to now, so
+  // it holds today's part-day on top of its full days. Only a custom range is
+  // compared with an equal number of days.
+  const explanation = $derived(
+    window.kind === "preset"
+      ? `This period is the last ${plural(window.days, "full day")} plus today so far. ` +
+          `The previous period is the ${plural(window.days, "full day")} before it.`
+      : `The previous period is the ${plural(window.days, "day")} before this range.`,
+  );
 
   const show = (row: Row, value: number | null) =>
     value === null ? "—" : row.unit === "percent" ? `${value}%` : String(value);
@@ -26,7 +44,7 @@
   <h2 {id} class="mb-1 scroll-mt-6 text-lg font-semibold">Compared with the previous period</h2>
   <p class="text-text-muted mb-4 text-xs">
     {#if hasPrevious}
-      The previous period is the same length, ending where this one starts.
+      {explanation}
     {:else}
       Nothing was logged in the previous period, so there is nothing to compare yet.
     {/if}

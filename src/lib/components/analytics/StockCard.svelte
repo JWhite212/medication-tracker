@@ -36,7 +36,15 @@
         : "";
       parts.push(`${plural(entry.refills, "refill")} (${signed(entry.refillUnits)})${when}`);
     }
-    if (entry.dosesDeducted !== 0) parts.push(`${entry.dosesDeducted} taken from stock by doses`);
+    // The figure is a NET and can be negative: a dose logged before this
+    // period and removed inside it, or edited down to a smaller quantity,
+    // leaves only what it gave back. That reads as returned, never as
+    // "-1 taken", and not as "removed": an edit removes no dose.
+    if (entry.dosesDeducted > 0) {
+      parts.push(`${entry.dosesDeducted} taken from stock by doses`);
+    } else if (entry.dosesDeducted < 0) {
+      parts.push(`${-entry.dosesDeducted} returned to stock by dose changes`);
+    }
     if (entry.adjustments > 0) parts.push(plural(entry.adjustments, "manual adjustment"));
     return parts.length > 0 ? parts.join(" · ") : "No net stock change recorded in this period";
   }

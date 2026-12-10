@@ -64,6 +64,15 @@ vi.mock("$lib/server/inventory", () => ({
   getRefillForecast: async () => data.refills,
 }));
 
+// The raw rows behind the detail sections. Their derivations are covered in
+// analytics-detail.test.ts; here they are empty so this file stays about the
+// composition it characterises.
+vi.mock("$lib/server/analytics/events", () => ({
+  getDoseEvents: async () => [],
+  getInventoryEvents: async () => [],
+  getMedicationFacts: async () => [],
+}));
+
 vi.mock("$lib/server/schedules", () => ({
   getSchedulesForUser: async () => data.schedulesByMed,
 }));
@@ -93,7 +102,11 @@ vi.mock("$lib/server/analytics", async (importOriginal) => {
       days: number,
       timezone: string,
       filter?: AnalyticsFilter,
+      options?: { includeAsNeeded?: boolean },
     ) => {
+      // The every-medication call that feeds the detail sections is a third
+      // call, told apart by its option so the two windows keep indexes 0 and 1.
+      if (options?.includeAsNeeded) return [];
       medStatsCalls.push({ userId, days, timezone, filter });
       return medStatsCalls.length === 1 ? data.medStats : data.prevMedStats;
     },

@@ -8,6 +8,7 @@ import {
   resolveAnalyticsQuery,
   type AnalyticsCompositionInputs,
 } from "$lib/server/analytics/page-data";
+import { emptyDetailInputs } from "./helpers/analytics-detail-fixture";
 import { buildHeatmapDays } from "$lib/utils/heatmap";
 
 /**
@@ -40,6 +41,7 @@ function composeFor(search: string, defaultPeriod = 30) {
     prevDailyCounts: [],
     prevMedStats: [],
     refillForecast: [],
+    ...emptyDetailInputs,
   } as unknown as AnalyticsCompositionInputs);
 }
 

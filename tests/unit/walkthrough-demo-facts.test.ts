@@ -25,6 +25,7 @@ import {
   resolveAnalyticsQuery,
   type AnalyticsCompositionInputs,
 } from "$lib/server/analytics/page-data";
+import { emptyDetailInputs } from "./helpers/analytics-detail-fixture";
 import { clampEffectiveDays } from "$lib/server/analytics/lifecycle";
 import {
   foldDoseStatusBreakdown,
@@ -72,6 +73,8 @@ import { computeFrame } from "$lib/components/walkthrough/timeline";
 import RefillsCard, { refillChip } from "$lib/components/RefillsCard.svelte";
 import StatusBreakdownBar from "$lib/components/StatusBreakdownBar.svelte";
 import MedicationFilterSelect from "$lib/components/MedicationFilterSelect.svelte";
+import SectionNav from "$lib/components/analytics/SectionNav.svelte";
+import { ANALYTICS_SECTIONS } from "$lib/utils/analytics-sections";
 import Button from "$lib/components/ui/Button.svelte";
 import Toggle from "$lib/components/ui/Toggle.svelte";
 import { ssrDocument } from "./helpers/axe-ssr";
@@ -410,6 +413,7 @@ describe("the Analytics scene's date range", () => {
         prevDailyCounts: [],
         prevMedStats: [],
         refillForecast: [],
+        ...emptyDetailInputs,
       } as unknown as AnalyticsCompositionInputs);
       expect([page.from, page.to], search).toEqual(["", ""]);
     }
@@ -610,5 +614,23 @@ describe("the stage's drawn controls", () => {
     ).querySelector("button[aria-expanded]")!;
     expect(heights(real)).toEqual(["h-9"]);
     expect(heights(drawnControl(analytics(), "All medications"))).toEqual(heights(real));
+  });
+
+  // The jump links are plain anchors on the page (SectionNav), so they have no
+  // stage-controls recipe either. The scene draws the page's own list with
+  // SectionNav's resting classes; this holds both to the real row.
+  it("Analytics draws SectionNav's jump links, in the page's order and look", () => {
+    const real = [
+      ...ssrDocument(
+        render(SectionNav, { props: { sections: ANALYTICS_SECTIONS } }).body,
+      ).querySelectorAll("nav a"),
+    ];
+    const drawn = [...ssrDocument(analytics()).querySelectorAll("[data-stage-sections] > span")];
+    expect(drawn.map(textOf)).toEqual(real.map(textOf));
+    expect(drawn.map(textOf)).toEqual(ANALYTICS_SECTIONS.map((s) => s.label));
+    for (const [i, span] of drawn.entries()) {
+      expect(resting(span), textOf(span)).toEqual(resting(real[i]));
+      expect(statusTokens(span)).toEqual([]);
+    }
   });
 });

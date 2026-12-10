@@ -6,7 +6,10 @@
   // `scoredTakenEvents` over `expectedTotal`), so the fraction under it is
   // that same pair. It used to print the factual `doseCount`, which includes
   // today's doses: "0% · 1 / 6 doses", and "0% · 2 / 0 doses" on a range of
-  // just today. Today's doses are named beside it instead of inside it.
+  // just today. Doses not scored yet are named beside it instead of inside it. They are
+  // nearly always today's, but a dose may be timed up to five minutes ahead,
+  // which near midnight is tomorrow: the wording says when they count, not
+  // which day they are on.
 
   let {
     stats,
@@ -37,7 +40,7 @@
   {#each stats as stat}
     {@const trend = getTrend(stat.medicationId)}
     {@const scored = stat.scoredTakenEvents ?? stat.doseCount}
-    {@const today = stat.doseCount - scored}
+    {@const unscored = stat.doseCount - scored}
     {@const measured = stat.expectedTotal > 0}
     <div class="space-y-1">
       <div class="flex items-center justify-between text-sm">
@@ -64,7 +67,9 @@
       </div>
       <p class="text-text-muted text-xs">
         {#if measured}
-          {scored} / {stat.expectedTotal} doses{today > 0 ? ` · ${today} more today` : ""}
+          {scored} / {stat.expectedTotal} doses{unscored > 0
+            ? ` · ${unscored} more, counted once the day is over`
+            : ""}
         {:else}
           Nothing scheduled yet in this period{stat.doseCount > 0
             ? ` · ${plural(stat.doseCount, "dose")} taken`

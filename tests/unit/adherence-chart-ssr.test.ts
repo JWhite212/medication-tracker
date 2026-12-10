@@ -28,17 +28,17 @@ const text = (over: Record<string, unknown>, trends: unknown[] = []) =>
   );
 
 describe("the per-medication adherence card", () => {
-  it("prints the scored pair, and names today's doses beside it", () => {
+  it("prints the scored pair, and names the doses not scored yet beside it", () => {
     const out = text({ adherence: 43.3, doseCount: 40, scoredTakenEvents: 39, expectedTotal: 90 });
     expect(out).toContain("43.3%");
-    expect(out).toContain("39 / 90 doses · 1 more today");
+    expect(out).toContain("39 / 90 doses · 1 more, counted once the day is over");
     expect(out).not.toContain("40 / 90");
   });
 
-  it("says nothing about today when every dose is scored", () => {
+  it("adds nothing when every dose is scored", () => {
     const out = text({ adherence: 50, doseCount: 3, scoredTakenEvents: 3, expectedTotal: 6 });
     expect(out).toContain("3 / 6 doses");
-    expect(out).not.toContain("today");
+    expect(out).not.toContain("more");
   });
 
   it("falls back to the dose count for a caller without scored figures", () => {

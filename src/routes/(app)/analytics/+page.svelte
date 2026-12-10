@@ -23,6 +23,7 @@
   import { toneClass, toneOf } from "$lib/utils/status-tone";
   import { SEVERITY } from "$lib/utils/side-effect-severity";
   import { dayKeyLabel, plural } from "$lib/utils/analytics-format";
+  import { ANALYTICS_SECTIONS, type AnalyticsSectionId } from "$lib/utils/analytics-sections";
   import { formatUserDate, type DateFormat, type TimeFormat } from "$lib/utils/time";
 
   let { data } = $props();
@@ -114,32 +115,23 @@
   const effectBuckets = $derived(detail.sideEffects.buckets);
   const maxEffectBucket = $derived(Math.max(...effectBuckets.map((b) => b.total), 1));
 
-  // The jump links, in page order. Each entry's condition is the same one its
-  // section renders on, so no link points at a section that is not there.
-  const sections = $derived(
-    [
-      { id: "activity", label: "Activity", show: true },
-      { id: "adherence", label: "Adherence", show: true },
-      { id: "compare", label: "Compare", show: hasMedications },
-      {
-        id: "trend",
-        label: "Over time",
-        show: hasMedications && data.dailyAdherence.filter((d) => d.expected > 0).length > 1,
-      },
-      {
-        id: "consistency",
-        label: "Consistency",
-        show: hasMedications && detail.runs.totalDays > 0,
-      },
-      { id: "patterns", label: "Patterns", show: true },
-      { id: "timing", label: "Timing", show: hasMedications && detail.timing !== null },
-      { id: "medications", label: "Medications", show: detail.medications.length > 0 },
-      { id: "as-needed", label: "As needed", show: detail.asNeeded.length > 0 },
-      { id: "side-effects", label: "Side effects", show: data.sideEffects.frequency.length > 0 },
-      { id: "stock", label: "Stock", show: detail.stock.length > 0 },
-      { id: "recent", label: "Recent", show: detail.activity.length > 0 },
-    ].filter((section) => section.show),
-  );
+  // Which jump links to offer. Each condition is the one its section renders
+  // on, so no link points at a section that is not there.
+  const shown = $derived<Record<AnalyticsSectionId, boolean>>({
+    activity: true,
+    adherence: true,
+    compare: hasMedications,
+    trend: hasMedications && data.dailyAdherence.filter((d) => d.expected > 0).length > 1,
+    consistency: hasMedications && detail.runs.totalDays > 0,
+    patterns: true,
+    timing: hasMedications && detail.timing !== null,
+    medications: detail.medications.length > 0,
+    "as-needed": detail.asNeeded.length > 0,
+    "side-effects": data.sideEffects.frequency.length > 0,
+    stock: detail.stock.length > 0,
+    recent: detail.activity.length > 0,
+  });
+  const sections = $derived(ANALYTICS_SECTIONS.filter((section) => shown[section.id]));
 
   function setMedFilter(ids: string[]) {
     const url = new URL(window.location.href);

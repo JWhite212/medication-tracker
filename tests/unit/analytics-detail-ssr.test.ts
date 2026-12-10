@@ -1,0 +1,463 @@
+// @vitest-environment node
+//
+// Node, not the suite's jsdom default: under jsdom vite resolves `svelte` to
+// its client entry and `render()` from `svelte/server` throws. Same reason as
+// tests/unit/analytics-page-ssr.test.ts.
+import { describe, it, expect } from "vitest";
+import type { ComponentProps } from "svelte";
+import { render } from "svelte/server";
+import Page from "../../src/routes/(app)/analytics/+page.svelte";
+import { ssrDocument, runAxe, evaluatedRules } from "./helpers/axe-ssr";
+import { textOf } from "./helpers/dom-names";
+import { STATUS_TOKEN } from "./helpers/status-token";
+import { preferencesFixture } from "./helpers/preferences-fixture";
+import { emptyDetail } from "./helpers/analytics-detail-fixture";
+import { toneClass } from "$lib/utils/status-tone";
+
+type Data = ComponentProps<typeof Page>["data"];
+type Detail = Data["detail"];
+
+const user = {
+  id: "u1",
+  email: "person@example.com",
+  name: "Test Person",
+  avatarUrl: null,
+  timezone: "UTC",
+  twoFactorEnabled: false,
+  emailVerified: true,
+};
+
+const base = {
+  user,
+  preferences: { ...preferencesFixture, timeFormat: "24h", dateFormat: "DD/MM/YYYY" },
+  insights: [],
+  medications: [{ id: "m1", name: "Ramipril", colour: "#3b82f6", isArchived: false }],
+  selectedMedIds: [],
+  period: 30,
+  from: "",
+  to: "",
+  streak: 3,
+  avgAdherence: 80,
+  totalDoses: 12,
+  trends: {
+    adherence: { direction: "flat", percent: 0 },
+    doses: { direction: "flat", percent: 0 },
+    perMedication: [],
+  },
+  dailyAdherence: [
+    { date: "2026-10-01", doseCount: 1, expected: 1, adherence: 100 },
+    { date: "2026-10-02", doseCount: 0, expected: 0, adherence: 0 },
+    { date: "2026-10-03", doseCount: 1, expected: 2, adherence: 50 },
+  ],
+  dailyCounts: [],
+  medStats: [],
+  statusBreakdown: { takenEvents: 0, skippedEvents: 0, missedEvents: 0, expectedTotal: 0 },
+  dayOfWeek: [],
+  hourly: [],
+  scheduledHours: [],
+  scheduleVariance: null,
+  sideEffects: { frequency: [], byMedication: [] },
+};
+
+const weekGrid = emptyDetail.weekGrid.map((row) => [...row]);
+weekGrid[1][8] = 4;
+weekGrid[3][20] = 1;
+
+const fullDetail: Detail = {
+  ...emptyDetail,
+  adherenceApplies: true,
+  hasPrevious: true,
+  comparison: [
+    { key: "doses", label: "Doses taken", unit: "count", current: 12, previous: 9 },
+    { key: "adherence", label: "Average adherence", unit: "percent", current: 80, previous: 84 },
+    { key: "active-days", label: "Days with a dose", unit: "count", current: 2, previous: 2 },
+    { key: "skipped", label: "Doses skipped", unit: "count", current: 1, previous: 0 },
+    { key: "side-effects", label: "Side effects logged", unit: "count", current: 0, previous: 0 },
+  ],
+  runs: {
+    totalDays: 3,
+    activeDays: 2,
+    longestStreak: { days: 1, fromKey: "2026-10-01", toKey: "2026-10-01" },
+    longestBreak: { days: 1, fromKey: "2026-10-02", toKey: "2026-10-02" },
+  },
+  weekdayAdherence: emptyDetail.weekdayAdherence.map((d) =>
+    d.dayOfWeek === 4 ? { ...d, adherence: 100, days: 1 } : d,
+  ),
+  skipsByWeekday: [0, 1, 0, 0, 0, 0, 0],
+  weekGrid,
+  timing: {
+    sampleSize: 10,
+    medianOffsetMinutes: 12,
+    onTimeCount: 6,
+    buckets: [
+      { key: "early-60", label: "Over 1h early", count: 0 },
+      { key: "early", label: "15–60 min early", count: 1 },
+      { key: "on-time", label: "Within 15 min", count: 6 },
+      { key: "late", label: "15–60 min late", count: 2 },
+      { key: "late-60", label: "Over 1h late", count: 1 },
+    ],
+    perMedication: { m1: { sampleSize: 10, medianOffsetMinutes: 12 } },
+  },
+  medications: [
+    {
+      medicationId: "m1",
+      medicationName: "Ramipril",
+      colour: "#3b82f6",
+      isArchived: false,
+      kind: "scheduled",
+      takenEvents: 10,
+      takenQuantity: 10,
+      skippedEvents: 1,
+      expectedTotal: 12,
+      missedEvents: 1,
+      adherence: 83.3,
+      activeDays: 2,
+      firstTakenAt: new Date("2026-10-01T08:00:00Z"),
+      lastTakenAt: new Date("2026-10-03T08:12:00Z"),
+      longestIntervalMs: 48 * 3_600_000,
+      medianIntervalMs: 24 * 3_600_000,
+      timing: { sampleSize: 10, medianOffsetMinutes: 12 },
+      sideEffectCount: 0,
+      spark: [1, 0, 1],
+    },
+    {
+      medicationId: "m2",
+      medicationName: "Paracetamol",
+      colour: "#64748b",
+      isArchived: true,
+      kind: "as-needed",
+      takenEvents: 2,
+      takenQuantity: 4,
+      skippedEvents: 0,
+      expectedTotal: null,
+      missedEvents: null,
+      adherence: null,
+      activeDays: 1,
+      firstTakenAt: new Date("2026-10-01T10:00:00Z"),
+      lastTakenAt: new Date("2026-10-01T18:00:00Z"),
+      longestIntervalMs: 8 * 3_600_000,
+      medianIntervalMs: 8 * 3_600_000,
+      timing: null,
+      sideEffectCount: 0,
+      spark: [2, 0, 0],
+    },
+  ],
+  asNeeded: [
+    {
+      medicationId: "m2",
+      medicationName: "Paracetamol",
+      colour: "#64748b",
+      takenEvents: 2,
+      takenQuantity: 4,
+      activeDays: 1,
+      perWeek: null,
+      previousTaken: 5,
+      lastTakenAt: new Date("2026-10-01T18:00:00Z"),
+      spark: [2, 0, 0],
+    },
+  ],
+  stock: [
+    {
+      medicationId: "m1",
+      medicationName: "Ramipril",
+      colour: "#3b82f6",
+      currentCount: 18,
+      refills: 1,
+      refillUnits: 28,
+      lastRefillAt: new Date("2026-10-02T09:00:00Z"),
+      adjustments: 0,
+      dosesDeducted: 10,
+      levels: [0, 28, 27, 18],
+    },
+  ],
+  activity: [
+    {
+      id: "dose:d1",
+      at: new Date("2026-10-03T08:12:00Z"),
+      kind: "taken",
+      medicationName: "Ramipril",
+      colour: "#3b82f6",
+      quantity: 2,
+    },
+    {
+      id: "stock:e1",
+      at: new Date("2026-10-02T09:00:00Z"),
+      kind: "refill",
+      medicationName: "Ramipril",
+      colour: "#3b82f6",
+      quantity: 28,
+    },
+  ],
+};
+
+function page(over: Record<string, unknown>) {
+  const html = render(Page, { props: { data: { ...base, ...over } as unknown as Data } }).body;
+  return { html, doc: ssrDocument(html) };
+}
+
+const headings = (doc: Document) => [...doc.querySelectorAll("h2")].map(textOf);
+const navLinks = (doc: Document) =>
+  [...doc.querySelectorAll('nav[aria-label="Analytics sections"] a')].map((a) => [
+    textOf(a),
+    a.getAttribute("href"),
+  ]);
+const cardOf = (doc: Document, heading: string) =>
+  [...doc.querySelectorAll("h2")].find((h) => textOf(h) === heading)!.closest("div.rounded-xl")!;
+
+describe("the analytics page with every detail section", () => {
+  const { html, doc } = page({ detail: fullDetail });
+
+  it("renders each new section under its own heading, after the existing ones", () => {
+    expect(headings(doc)).toEqual([
+      "Activity (last 30 days)",
+      "Per-Medication Adherence (30 days)",
+      "Compared with the previous period",
+      "Adherence over time",
+      "Consistency",
+      "Day of Week Distribution",
+      "Time of Day Distribution",
+      "Week at a glance",
+      "Timing against schedule",
+      "Medication detail",
+      "As-needed use",
+      "Stock and refills",
+      "Recent activity",
+    ]);
+  });
+
+  it("links to every section that is on the page, and each link has a target", () => {
+    const links = navLinks(doc);
+    expect(links.map(([label]) => label)).toEqual([
+      "Activity",
+      "Adherence",
+      "Compare",
+      "Over time",
+      "Consistency",
+      "Patterns",
+      "Timing",
+      "Medications",
+      "As needed",
+      "Stock",
+      "Recent",
+    ]);
+    for (const [label, href] of links) {
+      expect(doc.querySelector(`h2[id="${href!.slice(1)}"]`), String(label)).not.toBeNull();
+    }
+  });
+
+  it("reports a change as a signed number in the neutral ink", () => {
+    const rows = [...cardOf(doc, "Compared with the previous period").querySelectorAll("tbody tr")];
+    expect(rows.map((r) => [...r.children].map(textOf))).toEqual([
+      ["Doses taken", "12", "9", "+3"],
+      ["Average adherence", "80%", "84%", "−4 pts"],
+      ["Days with a dose", "2", "2", "0"],
+      ["Doses skipped", "1", "0", "+1"],
+      ["Side effects logged", "0", "0", "0"],
+    ]);
+  });
+
+  it("breaks the adherence line on the day nothing was scheduled", () => {
+    const svg = cardOf(doc, "Adherence over time").querySelector("svg")!;
+    expect(svg.getAttribute("aria-label")).toBe(
+      "Daily adherence from 1 Oct to 3 Oct: lowest 50%, highest 100%, over 2 days with a scheduled dose.",
+    );
+    // Two measured days either side of a gap: two dots, no line through 0.
+    expect(svg.querySelectorAll("path[stroke-linecap='round'][stroke-width='5']")).toHaveLength(2);
+    expect(svg.querySelectorAll("path[stroke-width='2']")).toHaveLength(0);
+  });
+
+  it("names the runs by their dates", () => {
+    const card = cardOf(doc, "Consistency");
+    const facts = [...card.querySelectorAll("dl > div")].map((d) => [...d.children].map(textOf));
+    expect(facts).toEqual([
+      ["Current streak", "3 days", "Days in a row with a dose"],
+      ["Longest run", "1 day", "1 Oct"],
+      ["Days with a dose", "2 of 3", "Any medication"],
+      ["Longest break", "1 day", "2 Oct"],
+    ]);
+    expect(textOf(card)).toContain("Mon 1");
+  });
+
+  it("describes timing in words, with each bucket's count and share", () => {
+    const card = cardOf(doc, "Timing against schedule");
+    expect(textOf(card)).toContain("12 min late");
+    expect(textOf(card)).toContain("60%");
+    expect([...card.querySelectorAll("li")].map((li) => textOf(li).replace(/\s+/g, " "))).toEqual([
+      "Over 1h early 0 · 0%",
+      "15–60 min early 1 · 10%",
+      "Within 15 min 6 · 60%",
+      "15–60 min late 2 · 20%",
+      "Over 1h late 1 · 10%",
+    ]);
+  });
+
+  it("gives an as-needed medication no adherence, missed or timing row", () => {
+    const [scheduled, asNeeded] = [...cardOf(doc, "Medication detail").querySelectorAll("details")];
+    const labels = (el: Element) => [...el.querySelectorAll("dt")].map(textOf);
+    expect(labels(scheduled)).toEqual([
+      "Doses taken",
+      "Adherence",
+      "Missed",
+      "Skipped",
+      "Days with a dose",
+      "Last taken",
+      "Typical gap",
+      "Timing",
+      "Side effects",
+    ]);
+    expect(labels(asNeeded)).toEqual([
+      "Doses taken",
+      "Skipped",
+      "Days with a dose",
+      "Last taken",
+      "Typical gap",
+      "Side effects",
+    ]);
+    const summary = textOf(asNeeded.querySelector("summary")!);
+    expect(summary).toContain("As needed");
+    expect(summary).toContain("Archived");
+    expect(summary).not.toContain("%");
+  });
+
+  it("writes the stock history and the activity list as sentences", () => {
+    expect(textOf(cardOf(doc, "Stock and refills"))).toContain(
+      "1 refill (+28), last on 2 Oct · 10 taken from stock by doses",
+    );
+    const items = [...cardOf(doc, "Recent activity").querySelectorAll("li")].map((li) =>
+      textOf(li).replace(/\s+/g, " "),
+    );
+    expect(items).toEqual(["Took Ramipril ×2 3 Oct, 8:12", "Refilled Ramipril (+28) 2 Oct, 9:00"]);
+  });
+
+  it("uses no status colour: every section reports and none judges", () => {
+    expect(html.match(STATUS_TOKEN) ?? []).toEqual([]);
+  });
+
+  it("holds nothing focusable but links, buttons, inputs and summaries", () => {
+    expect(doc.querySelectorAll("h2[tabindex]")).toHaveLength(0);
+  });
+
+  it("passes axe on names and ARIA", async () => {
+    const rules = [
+      "button-name",
+      "link-name",
+      "aria-allowed-attr",
+      "aria-valid-attr-value",
+      "role-img-alt",
+      "summary-name",
+      "th-has-data-cells",
+    ];
+    const results = await runAxe(doc, rules);
+    expect(results.violations).toEqual([]);
+    expect(evaluatedRules(results)).toEqual(new Set(rules));
+  });
+});
+
+describe("the analytics page for an as-needed-only account", () => {
+  const { doc } = page({
+    avgAdherence: 0,
+    dailyAdherence: base.dailyAdherence.map((d) => ({ ...d, expected: 0, adherence: 0 })),
+    detail: { ...fullDetail, adherenceApplies: false, timing: null },
+  });
+
+  it("shows a dash for average adherence, never 0%", () => {
+    const label = [...doc.querySelectorAll("span")].find((s) => textOf(s) === "Avg Adherence")!;
+    const card = label.closest("div.rounded-xl")!;
+    expect(textOf(card.querySelector("p")!)).toBe("—");
+    expect(textOf(card)).toContain("No scheduled doses in this period");
+    expect(textOf(card)).not.toContain("0%");
+  });
+
+  it("drops the adherence-over-time and timing sections and their links", () => {
+    expect(headings(doc)).not.toContain("Adherence over time");
+    expect(headings(doc)).not.toContain("Timing against schedule");
+    const labels = navLinks(doc).map(([label]) => label);
+    expect(labels).not.toContain("Over time");
+    expect(labels).not.toContain("Timing");
+    expect(labels).toContain("As needed");
+  });
+
+  it("points from the empty adherence card to as-needed use", () => {
+    const card = cardOf(doc, "Per-Medication Adherence (30 days)");
+    expect(card.querySelector('a[href="#as-needed"]')).not.toBeNull();
+    expect(textOf(card)).not.toContain("No data yet");
+  });
+});
+
+describe("the analytics page for a new account", () => {
+  const { doc } = page({
+    medications: [],
+    avgAdherence: 0,
+    totalDoses: 0,
+    streak: 0,
+    detail: emptyDetail,
+  });
+
+  it("offers the way to add a medication and none of the detail sections", () => {
+    const action = [...doc.querySelectorAll("a")].find((a) => textOf(a) === "Add a medication");
+    expect(action?.getAttribute("href")).toBe("/medications/new");
+    expect(headings(doc)).toEqual([
+      "Activity (last 30 days)",
+      "Per-Medication Adherence (30 days)",
+      "Day of Week Distribution",
+      "Time of Day Distribution",
+    ]);
+  });
+
+  it("links only to the sections that are there", () => {
+    expect(navLinks(doc).map(([label]) => label)).toEqual(["Activity", "Adherence", "Patterns"]);
+  });
+});
+
+describe("the side-effects card", () => {
+  const sideEffects = {
+    frequency: [{ name: "Nausea", count: 3, severities: { mild: 2, severe: 1 } }],
+    byMedication: [],
+  };
+  const withSeverity = (severe: number) =>
+    page({
+      sideEffects,
+      detail: {
+        ...fullDetail,
+        bucketDays: 1,
+        sideEffects: {
+          takenDoses: 12,
+          dosesWithEffects: 2,
+          bySeverity: { mild: 2, moderate: 0, severe },
+          buckets: [
+            { start: "2026-10-01", total: 2, severe: 0 },
+            { start: "2026-10-02", total: 0, severe: 0 },
+            { start: "2026-10-03", total: 1, severe },
+          ],
+        },
+      },
+    });
+
+  it("says how many doses carried one and draws a bar per day", () => {
+    const card = cardOf(withSeverity(0).doc, "Side Effects");
+    expect(textOf(card).replace(/\s+/g, " ")).toContain("2 of 12 doses had a side effect logged.");
+    const bars = [...card.querySelectorAll("[role='img']")];
+    expect(bars.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "1 Oct: 2 side effects",
+      "2 Oct: 0 side effects",
+      "3 Oct: 1 side effect",
+    ]);
+    expect(bars.map((b) => b.getAttribute("style"))).toEqual([
+      "height: 100%",
+      "height: 0%",
+      "height: 50%",
+    ]);
+  });
+
+  it("colours Severe only when there is one", () => {
+    const wrong = toneClass("wrong", "text");
+    const severeOf = (doc: Document) =>
+      [...cardOf(doc, "Side Effects").querySelectorAll("span")].find((s) =>
+        textOf(s).startsWith("Severe"),
+      )!;
+    expect([...severeOf(withSeverity(1).doc).classList]).toContain(wrong);
+    expect(textOf(severeOf(withSeverity(1).doc))).toBe("Severe 1");
+    expect([...severeOf(withSeverity(0).doc).classList]).not.toContain(wrong);
+    expect(withSeverity(0).html.match(STATUS_TOKEN) ?? []).toEqual([]);
+  });
+});

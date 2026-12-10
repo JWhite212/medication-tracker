@@ -69,18 +69,22 @@
       </h3>
       <div class="flex h-28 gap-2">
         {#each weekdayAdherence as day (day.dayOfWeek)}
-          <div class="flex h-full flex-1 flex-col items-center justify-end gap-1">
+          <div class="flex h-full flex-1 flex-col items-center gap-1">
             <span class="text-text-secondary text-[10px] tabular-nums">
               {day.adherence === null ? "—" : `${day.adherence}%`}
             </span>
-            <div
-              role="img"
-              aria-label="{WEEKDAY_SHORT[day.dayOfWeek]}: {day.adherence === null
-                ? 'nothing scheduled'
-                : `${day.adherence}% over ${plural(day.days, 'day')}`}"
-              class="bg-accent/70 w-full rounded-t"
-              style="height: {day.adherence ?? 0}%"
-            ></div>
+            <!-- The bar's height is a share of THIS box, which is what is left
+                 of the column once the two labels have taken their lines. -->
+            <div class="flex min-h-0 w-full flex-1 flex-col justify-end">
+              <div
+                role="img"
+                aria-label="{WEEKDAY_SHORT[day.dayOfWeek]}: {day.adherence === null
+                  ? 'nothing scheduled'
+                  : `${day.adherence}% over ${plural(day.days, 'day')}`}"
+                class="bg-accent/70 w-full rounded-t"
+                style="height: {day.adherence ?? 0}%"
+              ></div>
+            </div>
             <span class="text-text-muted text-[10px]">{WEEKDAY_SHORT[day.dayOfWeek]}</span>
           </div>
         {/each}

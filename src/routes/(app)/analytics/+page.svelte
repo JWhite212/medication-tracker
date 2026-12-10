@@ -299,7 +299,7 @@
       id="compare"
       rows={detail.comparison}
       hasPrevious={detail.hasPrevious}
-      currentLabel={range ? "This range" : `Last ${windowLabel}`}
+      currentLabel={range ? "This range" : "This period"}
     />
 
     <TrendChart id="trend" series={data.dailyAdherence} {dateFormat} />
@@ -407,12 +407,13 @@
   {#if data.sideEffects.frequency.length > 0}
     <GlassCard>
       <h2 id="side-effects" class="mb-1 scroll-mt-6 text-lg font-semibold">Side Effects</h2>
-      <p class="text-text-muted mb-4 text-xs">
+      <p class="text-text-muted text-xs">
         {detail.sideEffects.dosesWithEffects} of {plural(detail.sideEffects.takenDoses, "dose")} had a
         side effect logged.
+      </p>
+      <p class="mt-1 mb-4 flex flex-wrap gap-x-3 text-xs">
         {#each severities as severity (severity.key)}
-          <span class="ml-2 whitespace-nowrap {severity.ink}">{severity.word} {severity.count}</span
-          >
+          <span class="whitespace-nowrap {severity.ink}">{severity.word} {severity.count}</span>
         {/each}
       </p>
       <div class="space-y-2">

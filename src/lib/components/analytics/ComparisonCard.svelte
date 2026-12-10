@@ -36,9 +36,9 @@
       <thead>
         <tr class="text-text-muted text-left text-xs">
           <th scope="col" class="pb-2 font-medium">Measure</th>
-          <th scope="col" class="pb-2 text-right font-medium">{currentLabel}</th>
-          <th scope="col" class="pb-2 text-right font-medium">Previous</th>
-          <th scope="col" class="pb-2 text-right font-medium">Change</th>
+          <th scope="col" class="pb-2 pl-3 text-right font-medium">{currentLabel}</th>
+          <th scope="col" class="pb-2 pl-3 text-right font-medium">Previous</th>
+          <th scope="col" class="pb-2 pl-3 text-right font-medium">Change</th>
         </tr>
       </thead>
       <tbody>
@@ -47,13 +47,13 @@
             <th scope="row" class="text-text-primary py-2 pr-3 text-left font-normal"
               >{row.label}</th
             >
-            <td class="text-text-primary py-2 text-right font-semibold tabular-nums">
+            <td class="text-text-primary py-2 pl-3 text-right font-semibold tabular-nums">
               {show(row, row.current)}
             </td>
-            <td class="text-text-secondary py-2 text-right tabular-nums">
+            <td class="text-text-secondary py-2 pl-3 text-right tabular-nums">
               {show(row, row.previous)}
             </td>
-            <td class="text-text-secondary py-2 text-right tabular-nums">
+            <td class="text-text-secondary py-2 pl-3 text-right tabular-nums">
               {changeLabel(row) ?? "—"}
             </td>
           </tr>

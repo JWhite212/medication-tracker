@@ -3,6 +3,7 @@ import { isSupportedTimezone } from "$lib/utils/timezones";
 import { db } from "$lib/server/db";
 import { doseLogs, medications } from "$lib/server/db/schema";
 import {
+  dayOfWeekForDayKey,
   isoDayKey,
   isoDayKeyFormatter,
   inclusiveDayCount,
@@ -18,7 +19,7 @@ import {
   calculateOveruse,
   foldDoseStatusBreakdown,
 } from "$lib/server/analytics/status-breakdown";
-import { intervalDosesPerDay } from "$lib/utils/schedule-rate";
+import { intervalDosesPerDay, parseIntervalHours } from "$lib/utils/schedule-rate";
 import { REORDER_SOON } from "$lib/utils/dashboard-copy";
 import {
   fixedTimeTargetsByMedication,
@@ -41,9 +42,29 @@ export function expectedPerDayFor(
   scheduleType: string,
   legacyIntervalHours: number | string | null,
 ): number {
-  if (schedules && schedules.length > 0) return expectedPerDayForSchedules(schedules);
-  if (scheduleType !== "scheduled") return 0;
-  return intervalDosesPerDay(legacyIntervalHours);
+  return expectedRate(schedules, scheduleType, legacyIntervalHours, weekShare);
+}
+
+/**
+ * Expected doses on ONE civil day, for the daily series. The same owner as
+ * `expectedPerDayFor`, with the same guards (both go through `expectedRate`),
+ * differing in one term only: a fixed-time row counts 1 on a weekday it is
+ * set for and 0 on any other, where the average rate spreads it as a share of
+ * the week. An interval row has no weekday and stays `24 / hours` every day.
+ *
+ * `dayOfWeek` comes from `dayOfWeekForDayKey(dateKey)`, the day KEY, never an
+ * instant. Spreading the share over every day drew a Monday-only medication
+ * as expecting a seventh of a dose on Tuesday, which no dose could meet.
+ */
+export function expectedOnDayFor(
+  schedules: MedicationSchedule[] | undefined,
+  scheduleType: string,
+  legacyIntervalHours: number | string | null,
+  dayOfWeek: number,
+): number {
+  return expectedRate(schedules, scheduleType, legacyIntervalHours, (days) =>
+    days.includes(dayOfWeek) ? 1 : 0,
+  );
 }
 
 /**
@@ -54,17 +75,63 @@ export function expectedPerDayFor(
  * - prn rows contribute 0
  */
 export function expectedPerDayForSchedules(schedules: MedicationSchedule[]): number {
+  return expectedForSchedules(schedules, weekShare);
+}
+
+/** A fixed-time row restricted to some weekdays, as an average over the week. */
+const weekShare = (daysOfWeek: number[]) => daysOfWeek.length / 7;
+
+/**
+ * The one body behind both rates. `restricted` weighs a fixed-time row that
+ * names specific weekdays; a row naming none runs every day and weighs 1.
+ */
+function expectedRate(
+  schedules: MedicationSchedule[] | undefined,
+  scheduleType: string,
+  legacyIntervalHours: number | string | null,
+  restricted: (daysOfWeek: number[]) => number,
+): number {
+  if (schedules && schedules.length > 0) return expectedForSchedules(schedules, restricted);
+  if (scheduleType !== "scheduled") return 0;
+  return intervalDosesPerDay(legacyIntervalHours);
+}
+
+function expectedForSchedules(
+  schedules: MedicationSchedule[],
+  restricted: (daysOfWeek: number[]) => number,
+): number {
   let perDay = 0;
   for (const s of schedules) {
     if (s.scheduleKind === "prn") continue;
     if (s.scheduleKind === "interval") {
       perDay += intervalDosesPerDay(s.intervalHours);
     } else if (s.scheduleKind === "fixed_time" && s.timeOfDay) {
-      const dayFraction = s.daysOfWeek && s.daysOfWeek.length > 0 ? s.daysOfWeek.length / 7 : 1;
-      perDay += dayFraction;
+      perDay += s.daysOfWeek && s.daysOfWeek.length > 0 ? restricted(s.daysOfWeek) : 1;
     }
   }
   return perDay;
+}
+
+/**
+ * Can this medication's expected doses be pinned to particular civil days?
+ * Not when it runs on an interval longer than a day: a dose every 48 or 168
+ * hours belongs to no weekday, and the series can only spread it (half a dose
+ * a day, a seventh). The weekday chart leaves such a medication out rather
+ * than score six weekdays in seven as missed. Reads the same sources in the
+ * same order as `expectedRate`: schedule rows first, the legacy column only
+ * for a medication marked `scheduled`.
+ */
+export function isDayAttributable(
+  schedules: MedicationSchedule[] | undefined,
+  scheduleType: string,
+  legacyIntervalHours: number | string | null,
+): boolean {
+  const longerThanADay = (raw: number | string | null) => (parseIntervalHours(raw) ?? 0) > 24;
+  if (schedules && schedules.length > 0) {
+    return !schedules.some((s) => s.scheduleKind === "interval" && longerThanADay(s.intervalHours));
+  }
+  if (scheduleType !== "scheduled") return true;
+  return !longerThanADay(legacyIntervalHours);
 }
 
 function safeTz(timezone: string): ReturnType<typeof sql.raw> {
@@ -139,7 +206,12 @@ export type AnalyticsWindow = { from: Date; to: Date | null };
 /**
  * The instants an analytics window covers, as every query on the page reads
  * them: `from` inclusive, `to` EXCLUSIVE (see `DateRange`). A custom range is
- * `[from, to)`; a preset runs from `presetWindowStart` with no upper bound.
+ * `[from, to)`. A filter naming `from` alone runs from that instant with no
+ * upper bound: that is how the analytics page hands every query the ONE preset
+ * boundary it resolved (`resolveAnalyticsQuery`'s `windowStart`), so a load
+ * straddling local midnight cannot have half its queries start a day later
+ * than the rest. With no `from` at all the window is the preset computed here,
+ * and a lone `to` is ignored, as it always was.
  * Exported so a query on another table (the inventory ledger) covers the same
  * span as the dose queries instead of restating it.
  */
@@ -148,7 +220,7 @@ export function analyticsWindow(
   timezone: string,
   filter?: DateRange,
 ): AnalyticsWindow {
-  if (filter?.from && filter?.to) return { from: filter.from, to: filter.to };
+  if (filter?.from) return { from: filter.from, to: filter.to ?? null };
   return { from: presetWindowStart(days, timezone), to: null };
 }
 
@@ -268,8 +340,23 @@ export async function getPerMedicationStats(
   filter?: AnalyticsFilter,
   options?: { includeAsNeeded?: boolean },
 ) {
-  const rangeFrom = filter?.from ?? new Date(Date.now() - days * 86400000);
-  const rangeTo = filter?.to ?? new Date();
+  // The denominator's window is the dose window's own start, so the two
+  // describe the same days. It used to be `now - days * 24h` for a preset
+  // while the doses were counted from that day's local MIDNIGHT: at 15:00 the
+  // numerator held nine more hours of doses than the denominator expected.
+  const window = analyticsWindow(days, timezone, filter);
+  const rangeFrom = window.from;
+  // ...and it never runs past the start of today. A day that has not finished
+  // has expected nothing yet: a range ending today charged this evening's
+  // doses as Missed at 09:00, and one ending tomorrow charged tomorrow's too.
+  // Stopping at today's local midnight, not at `now`, is what keeps "a partial
+  // day is not charged" true all day: `clampEffectiveDays` counts a span
+  // within two hours of a whole day as that day, so with a window that starts
+  // on a local midnight, ending at `now` would charge today from 22:00 on.
+  // A range that ended before today is untouched.
+  const tz = isSupportedTimezone(timezone) ? timezone : "UTC";
+  const todayStart = wallClockToInstant(isoDayKey(new Date(), tz), "00:00", tz);
+  const rangeTo = window.to && window.to.getTime() < todayStart.getTime() ? window.to : todayStart;
 
   const medFilter =
     filter?.medicationIds && filter.medicationIds.length > 0
@@ -426,16 +513,32 @@ export async function getDoseStatusBreakdown(
 export type DailyAdherencePoint = {
   date: string;
   doseCount: number;
+  /** `expectedExact` rounded to one decimal, for display. */
   expected: number;
+  /** The day's own credited-over-expected, a whole percent capped at 100. */
   adherence: number;
+  /**
+   * Taken doses credited that day, each medication capped at what it expected
+   * (see the cap in `getDailyAdherenceSeries`), unrounded.
+   */
+  credited: number;
+  /** Doses expected that day across every medication, unrounded. */
+  expectedExact: number;
+  /**
+   * The same two sums over day-attributable medications only
+   * (`isDayAttributable`), which is what a per-weekday figure may use.
+   */
+  attributable: { credited: number; expected: number };
 };
 
 // Computed expected doses/day from the deprecated medications.scheduleType
 // + medications.scheduleIntervalHours columns. Used as fallback when a
 // medication has no rows in the medication_schedules table yet.
-// Daily adherence. Expected-per-day is derived from the current set of
+// Daily adherence. Each day's expectation is derived from the current set of
 // schedules rather than a per-day historical reconstruction, so changing a
-// dose schedule still re-rates the whole period. A medication's lifecycle
+// dose schedule still re-rates the whole period. It IS computed per day,
+// though (`expectedOnDayFor`): a fixed-time row counts on the weekdays it is
+// set for and nowhere else. A medication's lifecycle
 // IS respected per day, though: `isActiveOn` clamps against when it was
 // started and when it was stopped, so adding or archiving mid-period no
 // longer rewrites the days on either side.
@@ -448,6 +551,18 @@ export type DailyAdherencePoint = {
 // medication's second dose, pay for another medication's missed one — a
 // missed once-daily dose beside one paracetamol read 100%. `doseCount` stays
 // the factual pooled count, because the dose-volume sparkline reads it.
+//
+// The cap is the day's expectation, except that a medication expecting LESS
+// than one dose that day (every 48 hours, weekly) is credited a whole dose
+// when it takes one. Capped at its fraction, a weekly medication taken every
+// week earned 1/7 of a dose against a week expecting 1, and drew a flat 14%.
+// Anything that pools days (`bucketTrend`, `adherenceByWeekday`) therefore
+// divides the summed `credited` by the summed `expectedExact`, never averages
+// the per-day `adherence`, which for such a medication is 100 on the dose day
+// and 0 on the others.
+//
+// The series stops at today. A custom range may name tomorrow, and a day
+// that has not started has nothing to chart.
 export async function getDailyAdherenceSeries(
   userId: string,
   days: number,
@@ -488,16 +603,17 @@ export async function getDailyAdherenceSeries(
 
   // Per-medication expected-per-day so we can include only meds that
   // were active on a given day.
-  const expectedByMed = activeMeds.map((med) => ({
-    id: med.id,
-    startedAt: med.startedAt,
-    endsAt: lifecycleEnd(med),
-    perDay: expectedPerDayFor(
-      schedulesByMed.get(med.id),
-      med.scheduleType,
-      med.scheduleIntervalHours,
-    ),
-  }));
+  const expectedByMed = activeMeds.map((med) => {
+    const schedules = schedulesByMed.get(med.id);
+    return {
+      id: med.id,
+      startedAt: med.startedAt,
+      endsAt: lifecycleEnd(med),
+      onDay: (dayOfWeek: number) =>
+        expectedOnDayFor(schedules, med.scheduleType, med.scheduleIntervalHours, dayOfWeek),
+      attributable: isDayAttributable(schedules, med.scheduleType, med.scheduleIntervalHours),
+    };
+  });
 
   const window = analyticsWindow(days, timezone, filter);
 
@@ -510,10 +626,13 @@ export async function getDailyAdherenceSeries(
   // How many civil days the series names, counted in day KEYS from the
   // first day through the last one the window admits: the day holding its
   // final instant (`to` is exclusive, so one millisecond before it), or
-  // today for a preset. Dividing the window's milliseconds by 24h instead
-  // dropped the last day of a custom range, whose doses the queries admit,
-  // and dropped today's bar from a preset before local noon.
-  const lastInstant = window.to ? new Date(window.to.getTime() - 1) : new Date();
+  // today for a preset, and never a day after today. Dividing the window's
+  // milliseconds by 24h instead dropped the last day of a custom range, whose
+  // doses the queries admit, and dropped today's bar from a preset before
+  // local noon.
+  const now = new Date();
+  const lastInstant =
+    window.to && window.to.getTime() - 1 < now.getTime() ? new Date(window.to.getTime() - 1) : now;
   const span = Math.max(1, inclusiveDayCount(fromKey, formatter(lastInstant)));
 
   // Taken doses per day: the factual pooled count, and per medication for
@@ -546,12 +665,20 @@ export async function getDailyAdherenceSeries(
     const takenByMed = countByDateAndMed.get(dateKey);
     // Sum expected only across meds active on this specific day, and credit
     // each one's taken doses only up to its own expectation.
+    const dayOfWeek = dayOfWeekForDayKey(dateKey);
     let expectedPerDay = 0;
     let creditedTaken = 0;
+    const attributable = { credited: 0, expected: 0 };
     for (const m of expectedByMed) {
-      const expected = isActiveOn(day, m.startedAt, m.endsAt) ? m.perDay : 0;
+      const expected = isActiveOn(day, m.startedAt, m.endsAt) ? m.onDay(dayOfWeek) : 0;
+      const cap = expected > 0 && expected < 1 ? 1 : expected;
+      const credited = Math.min(takenByMed?.get(m.id) ?? 0, cap);
       expectedPerDay += expected;
-      creditedTaken += Math.min(takenByMed?.get(m.id) ?? 0, expected);
+      creditedTaken += credited;
+      if (m.attributable) {
+        attributable.expected += expected;
+        attributable.credited += credited;
+      }
     }
     const adherence =
       expectedPerDay > 0 ? Math.min(100, Math.round((creditedTaken / expectedPerDay) * 100)) : 0;
@@ -560,6 +687,9 @@ export async function getDailyAdherenceSeries(
       doseCount,
       expected: Math.round(expectedPerDay * 10) / 10,
       adherence,
+      credited: creditedTaken,
+      expectedExact: expectedPerDay,
+      attributable,
     });
   }
   return series;

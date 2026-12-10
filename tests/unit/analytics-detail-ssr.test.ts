@@ -11,7 +11,7 @@ import { ssrDocument, runAxe, evaluatedRules } from "./helpers/axe-ssr";
 import { textOf } from "./helpers/dom-names";
 import { STATUS_TOKEN } from "./helpers/status-token";
 import { preferencesFixture } from "./helpers/preferences-fixture";
-import { emptyDetail } from "./helpers/analytics-detail-fixture";
+import { emptyDetail, seriesDay } from "./helpers/analytics-detail-fixture";
 import { toneClass } from "$lib/utils/status-tone";
 
 type Data = ComponentProps<typeof Page>["data"];
@@ -45,9 +45,9 @@ const base = {
     perMedication: [],
   },
   dailyAdherence: [
-    { date: "2026-10-01", doseCount: 1, expected: 1, adherence: 100 },
-    { date: "2026-10-02", doseCount: 0, expected: 0, adherence: 0 },
-    { date: "2026-10-03", doseCount: 1, expected: 2, adherence: 50 },
+    seriesDay("2026-10-01", 1, 1),
+    seriesDay("2026-10-02", 0, 0),
+    seriesDay("2026-10-03", 2, 1),
   ],
   dailyCounts: [],
   medStats: [],
@@ -278,6 +278,14 @@ describe("the analytics page with every detail section", () => {
     expect(textOf(card)).toContain("Mon 1");
   });
 
+  it("says under the weekday chart when a medication was left out of it", () => {
+    const NOTE = "Medications taken less often than once a day are left out of this chart.";
+    expect(textOf(cardOf(doc, "Consistency"))).not.toContain(NOTE);
+
+    const omitting = page({ detail: { ...fullDetail, weekdayAdherenceOmits: true } }).doc;
+    expect(textOf(cardOf(omitting, "Consistency"))).toContain(NOTE);
+  });
+
   it("describes timing in words, with each bucket's count and share", () => {
     const card = cardOf(doc, "Timing against schedule");
     expect(textOf(card)).toContain("12 min late");
@@ -419,12 +427,9 @@ describe("the activity list and stock card at their edges", () => {
 
 describe("the adherence trend over a long range", () => {
   const key = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
-  const longSeries = Array.from({ length: 365 }, (_, i) => ({
-    date: key(i),
-    doseCount: 1,
-    expected: 1,
-    adherence: i < 7 ? 0 : 100,
-  }));
+  const longSeries = Array.from({ length: 365 }, (_, i) =>
+    seriesDay(key(i), 1, i < 7 ? 0 : 1, { doseCount: 1 }),
+  );
   const trendOf = (dailyAdherence: unknown) =>
     cardOf(page({ dailyAdherence, detail: fullDetail }).doc, "Adherence over time");
 
@@ -452,7 +457,9 @@ describe("the adherence trend over a long range", () => {
 describe("the analytics page for an as-needed-only account", () => {
   const { doc } = page({
     avgAdherence: 0,
-    dailyAdherence: base.dailyAdherence.map((d) => ({ ...d, expected: 0, adherence: 0 })),
+    dailyAdherence: base.dailyAdherence.map((d) =>
+      seriesDay(d.date, 0, 0, { doseCount: d.doseCount }),
+    ),
     detail: { ...fullDetail, adherenceApplies: false, timing: null },
   });
 

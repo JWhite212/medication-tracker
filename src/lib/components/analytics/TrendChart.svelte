@@ -11,7 +11,7 @@
   }: {
     id: string;
     /** `getDailyAdherenceSeries`: one point per civil day, oldest first. */
-    series: { date: string; expected: number; adherence: number }[];
+    series: { date: string; credited: number; expectedExact: number }[];
     dateFormat: DateFormat;
   } = $props();
 

@@ -17,6 +17,7 @@ import {
   summariseRuns,
   timingAgainstSchedule,
   timingBucketOf,
+  weekdayAdherenceOmits,
   weekGrid,
   type DayPoint,
   type DoseEvent,
@@ -25,6 +26,7 @@ import {
   type MedicationStatRow,
 } from "$lib/server/analytics/detail";
 import { shiftDayKey } from "$lib/utils/time";
+import { seriesDay } from "./helpers/analytics-detail-fixture";
 
 let seq = 0;
 function dose(over: Partial<DoseEvent> & { takenAt: Date }): DoseEvent {
@@ -82,23 +84,91 @@ describe("summariseRuns", () => {
 });
 
 describe("adherenceByWeekday", () => {
-  it("averages each weekday over the days that expected a dose", () => {
-    // 2026-06-01 is a Monday. Two Mondays: 100% and 0%.
-    const series = axis("2026-06-01", [1, 1, 1, 1, 1, 1, 1, 0]);
-    const monday = adherenceByWeekday(series)[1];
-    expect(monday).toEqual({ dayOfWeek: 1, adherence: 50, days: 2 });
-    expect(adherenceByWeekday(series)[2]).toEqual({ dayOfWeek: 2, adherence: 100, days: 1 });
+  // After every fixture day unless a test is about today.
+  const LATER = "2026-12-31";
+
+  it("groups each weekday's days that expected a dose", () => {
+    // 2026-06-01 is a Monday. Two Mondays: 1 of 1, then 0 of 1.
+    const series = [1, 1, 1, 1, 1, 1, 1, 0].map((taken, i) =>
+      seriesDay(shiftDayKey("2026-06-01", i), 1, taken),
+    );
+    const byDay = adherenceByWeekday(series, LATER);
+    expect(byDay[1]).toEqual({ dayOfWeek: 1, adherence: 50, days: 2 });
+    expect(byDay[2]).toEqual({ dayOfWeek: 2, adherence: 100, days: 1 });
   });
 
-  it("leaves a day that expected nothing out of the mean, and reads null with none", () => {
-    const series: DayPoint[] = [
-      { date: "2026-06-01", doseCount: 1, expected: 1, adherence: 100 },
+  it("divides the weekday's credited doses by its expected ones, not the mean of its days", () => {
+    // Two Mondays: 3 of 3, then 0 of 1. Three of four doses is 75%; the mean
+    // of 100% and 0% would say 50%.
+    const series = [seriesDay("2026-06-01", 3, 3), seriesDay("2026-06-08", 1, 0)];
+    expect(adherenceByWeekday(series, LATER)[1]).toEqual({ dayOfWeek: 1, adherence: 75, days: 2 });
+  });
+
+  it("leaves a day that expected nothing out, and reads null with none", () => {
+    const series = [
+      seriesDay("2026-06-01", 1, 1),
       // The series scores a day with nothing expected 0; it must not count.
-      { date: "2026-06-08", doseCount: 0, expected: 0, adherence: 0 },
+      seriesDay("2026-06-08", 0, 0),
     ];
-    const byDay = adherenceByWeekday(series);
+    const byDay = adherenceByWeekday(series, LATER);
     expect(byDay[1]).toEqual({ dayOfWeek: 1, adherence: 100, days: 1 });
     expect(byDay[3]).toEqual({ dayOfWeek: 3, adherence: null, days: 0 });
+  });
+
+  it("leaves today out: an unfinished day is not a weekday's score", () => {
+    // Thursday 2026-06-04 at breakfast: one of today's two doses taken. The
+    // Thursday before was 2 of 2. With today counted, Thursday read 75%.
+    const series = [seriesDay("2026-05-28", 2, 2), seriesDay("2026-06-04", 2, 1)];
+    expect(adherenceByWeekday(series, "2026-06-04")[4]).toEqual({
+      dayOfWeek: 4,
+      adherence: 100,
+      days: 1,
+    });
+    // The day after, that Thursday is finished and counts.
+    expect(adherenceByWeekday(series, "2026-06-05")[4]).toEqual({
+      dayOfWeek: 4,
+      adherence: 75,
+      days: 2,
+    });
+  });
+
+  it("reads only the day-attributable pair, so a weekly dose blames no weekday", () => {
+    // A daily medication taken every day, beside a weekly one (a seventh of a
+    // dose expected each day) taken on the Monday. Every weekday is 100%:
+    // over the whole pair Tuesday would be 1 of 1.14.
+    const series = Array.from({ length: 7 }, (_, i) =>
+      seriesDay(shiftDayKey("2026-06-01", i), 1 + 1 / 7, i === 0 ? 2 : 1, {
+        attributable: { credited: 1, expected: 1 },
+      }),
+    );
+    const byDay = adherenceByWeekday(series, LATER);
+    expect(byDay.map((d) => d.adherence)).toEqual([100, 100, 100, 100, 100, 100, 100]);
+    expect(weekdayAdherenceOmits(series, LATER)).toBe(true);
+  });
+
+  it("caps a weekday at 100", () => {
+    // A dose every 48 hours on its dose day: one credited over a half
+    // expected.
+    const series = [seriesDay("2026-06-01", 0.5, 1)];
+    expect(adherenceByWeekday(series, LATER)[1].adherence).toBe(100);
+  });
+});
+
+describe("weekdayAdherenceOmits", () => {
+  const omitted = seriesDay("2026-06-01", 1 + 1 / 7, 1, {
+    attributable: { credited: 1, expected: 1 },
+  });
+
+  it("is false when every medication is on the weekday chart", () => {
+    expect(weekdayAdherenceOmits([seriesDay("2026-06-01", 2, 1)], "2026-06-02")).toBe(false);
+  });
+
+  it("is true when a finished day expected more than its attributable medications did", () => {
+    expect(weekdayAdherenceOmits([omitted], "2026-06-02")).toBe(true);
+  });
+
+  it("ignores today, which the chart leaves out as well", () => {
+    expect(weekdayAdherenceOmits([omitted], "2026-06-01")).toBe(false);
   });
 });
 

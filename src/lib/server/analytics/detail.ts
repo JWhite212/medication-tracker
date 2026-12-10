@@ -110,30 +110,69 @@ export function summariseRuns(series: readonly DayPoint[]): RunSummary {
 
 export type WeekdayAdherence = {
   dayOfWeek: number;
-  /** Mean daily adherence over this weekday's days that expected a dose. */
+  /** Doses credited over doses expected across this weekday's finished days. */
   adherence: number | null;
-  /** How many of this weekday's days expected a dose. */
+  /** How many of this weekday's finished days expected a dose. */
   days: number;
 };
 
+/** The part of a series day the weekday figures read. */
+export type WeekdayPoint = {
+  date: string;
+  /** Day-attributable medications only: see `isDayAttributable`. */
+  attributable: { credited: number; expected: number };
+};
+
 /**
- * Daily adherence regrouped by weekday. A day that expected nothing is left
- * out of its weekday's mean rather than scored 0, and a weekday with no such
- * day reads `null`.
+ * Adherence by weekday: every credited dose on, say, the window's Mondays
+ * over every dose those Mondays expected, capped at 100. A ratio of sums, not
+ * a mean of daily percentages, so a Monday expecting three doses weighs three
+ * times one expecting one. A day that expected nothing adds nothing, and a
+ * weekday with no such day reads `null`.
+ *
+ * Two things are left out, both because the figure would otherwise blame a
+ * weekday for something that is not a miss:
+ *
+ * - **Today and anything after it** (`date >= todayKey`, the account's own
+ *   civil day). Today is unfinished: on a Thursday morning with the evening
+ *   dose still ahead it read "Thu 50%".
+ * - **Medications on an interval longer than a day**, by reading the
+ *   `attributable` pair. A weekly dose belongs to no weekday.
  */
-export function adherenceByWeekday(series: readonly DayPoint[]): WeekdayAdherence[] {
-  const sums = Array.from({ length: 7 }, () => ({ total: 0, days: 0 }));
+export function adherenceByWeekday(
+  series: readonly WeekdayPoint[],
+  todayKey: string,
+): WeekdayAdherence[] {
+  const sums = Array.from({ length: 7 }, () => ({ credited: 0, expected: 0, days: 0 }));
   for (const day of series) {
-    if (day.expected <= 0) continue;
+    if (day.date >= todayKey) continue;
+    if (day.attributable.expected <= 0) continue;
     const slot = sums[dayOfWeekForDayKey(day.date)];
-    slot.total += day.adherence;
+    slot.credited += day.attributable.credited;
+    slot.expected += day.attributable.expected;
     slot.days += 1;
   }
-  return sums.map(({ total, days }, dayOfWeek) => ({
+  return sums.map(({ credited, expected, days }, dayOfWeek) => ({
     dayOfWeek,
-    adherence: days > 0 ? Math.round(total / days) : null,
+    adherence: days > 0 ? Math.min(100, Math.round((credited / expected) * 100)) : null,
     days,
   }));
+}
+
+/**
+ * Did the weekday figures leave a scheduled medication out? True when some
+ * finished day expected more in all than its day-attributable medications
+ * did, i.e. a medication on an interval longer than a day was expecting doses
+ * inside the window. Read off the series so it respects the same lifecycle,
+ * filter and window as the figures it annotates.
+ */
+export function weekdayAdherenceOmits(
+  series: readonly (WeekdayPoint & { expectedExact: number })[],
+  todayKey: string,
+): boolean {
+  return series.some(
+    (day) => day.date < todayKey && day.expectedExact - day.attributable.expected > 1e-9,
+  );
 }
 
 // ---------------------------------------------------------------------------

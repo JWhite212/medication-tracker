@@ -10,7 +10,7 @@ import {
 import { buildInsights, type InsightInputs } from "$lib/server/analytics";
 import type { DoseEvent } from "$lib/server/analytics/detail";
 import { shiftDayKey } from "$lib/utils/time";
-import { emptyDetail, emptyDetailInputs } from "./helpers/analytics-detail-fixture";
+import { emptyDetail, emptyDetailInputs, seriesDay } from "./helpers/analytics-detail-fixture";
 
 type Inputs = AnalyticsCompositionInputs;
 type Stat = Inputs["medStats"][number];
@@ -125,12 +125,9 @@ describe("the detail payload", () => {
   });
 
   it("lists as-needed use with a weekly rate and the previous window's count", () => {
-    const dailyAdherence = Array.from({ length: 14 }, (_, i) => ({
-      date: shiftDayKey("2026-06-01", i),
-      doseCount: 0,
-      expected: 0,
-      adherence: 0,
-    }));
+    const dailyAdherence = Array.from({ length: 14 }, (_, i) =>
+      seriesDay(shiftDayKey("2026-06-01", i), 0, 0),
+    );
     const page = compose({
       dailyAdherence,
       allMedStats: [
@@ -176,9 +173,29 @@ describe("the detail payload", () => {
     ]);
   });
 
+  it("leaves today out of the weekday figures, by the key it is handed", () => {
+    // Thursday 4 June: 1 of 2 so far. The Thursday before: 2 of 2.
+    const dailyAdherence = [seriesDay("2026-05-28", 2, 2), seriesDay("2026-06-04", 2, 1)];
+    const thursday = (todayKey: string) =>
+      compose({ dailyAdherence, todayKey }).detail.weekdayAdherence[4];
+
+    expect(thursday("2026-06-04")).toEqual({ dayOfWeek: 4, adherence: 100, days: 1 });
+    expect(thursday("2026-06-05")).toEqual({ dayOfWeek: 4, adherence: 75, days: 2 });
+  });
+
+  it("says when a medication was left out of the weekday figures", () => {
+    const withWeekly = [
+      seriesDay("2026-06-01", 1 + 1 / 7, 1, { attributable: { credited: 1, expected: 1 } }),
+    ];
+    expect(compose({ dailyAdherence: withWeekly }).detail.weekdayAdherenceOmits).toBe(true);
+    expect(
+      compose({ dailyAdherence: [seriesDay("2026-06-01", 1, 1)] }).detail.weekdayAdherenceOmits,
+    ).toBe(false);
+  });
+
   it("gives no weekly rate for a window shorter than a week", () => {
     const page = compose({
-      dailyAdherence: [{ date: "2026-06-01", doseCount: 1, expected: 0, adherence: 0 }],
+      dailyAdherence: [seriesDay("2026-06-01", 0, 0, { doseCount: 1 })],
       allMedStats: [stat({ takenEvents: 1, takenQuantity: 1 })],
       doseEvents: [dose({ takenAt: new Date("2026-06-01T10:00:00Z") })],
     });

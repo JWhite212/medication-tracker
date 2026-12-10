@@ -76,14 +76,20 @@ export type TrendPlan = { size: 1 | 7; points: TrendPoint[] };
  * One point per day up to `DAILY_TREND_LIMIT` days, one per seven days beyond
  * it: a year of daily points on a phone is a solid block, not a line.
  *
- * A week's value is weighted by what each day expected, so it is the week's
- * own taken-over-expected and a day expecting one dose cannot outvote a day
- * expecting three. A day expecting nothing adds nothing, and a week of such
- * days is `null` (a gap), never 0%. Weeks count from the first day of the
- * series, so the last one may be short.
+ * A point's value is its days' credited doses over their expected doses, both
+ * summed UNROUNDED and capped at 100: the week's own taken-over-expected, so
+ * a day expecting one dose cannot outvote a day expecting three. A day
+ * expecting nothing adds nothing, and a week of such days is `null` (a gap),
+ * never 0%. Weeks count from the first day of the series, so the last one may
+ * be short.
+ *
+ * It used to rebuild the credit as `adherence * expected` from the two
+ * ROUNDED display fields. A weekly medication expects a seventh of a dose a
+ * day, which rounds to 0.1, and its dose day is capped at 100%: seven days
+ * summed to 10 over 0.7 and every fully-taken week drew 14%.
  */
 export function bucketTrend(
-  series: readonly { date: string; expected: number; adherence: number }[],
+  series: readonly { date: string; credited: number; expectedExact: number }[],
   limit: number = DAILY_TREND_LIMIT,
 ): TrendPlan {
   const size = series.length > limit ? 7 : 1;
@@ -93,13 +99,13 @@ export function bucketTrend(
     let expected = 0;
     let credited = 0;
     for (const day of days) {
-      expected += day.expected;
-      credited += day.adherence * day.expected;
+      expected += day.expectedExact;
+      credited += day.credited;
     }
     points.push({
       from: days[0].date,
       to: days[days.length - 1].date,
-      value: expected > 0 ? Math.round(credited / expected) : null,
+      value: expected > 0 ? Math.min(100, Math.round((credited / expected) * 100)) : null,
     });
   }
   return { size, points };

@@ -2,6 +2,29 @@ import type {
   AnalyticsCompositionInputs,
   composeAnalyticsPageData,
 } from "$lib/server/analytics/page-data";
+import type { DailyAdherencePoint } from "$lib/server/analytics";
+
+/**
+ * One day of `getDailyAdherenceSeries`, built the way the query builds it:
+ * the rounded display fields derived from the exact pair, and every
+ * medication day-attributable unless `attributable` says otherwise.
+ */
+export function seriesDay(
+  date: string,
+  expected: number,
+  credited: number,
+  over: Partial<Pick<DailyAdherencePoint, "doseCount" | "attributable">> = {},
+): DailyAdherencePoint {
+  return {
+    date,
+    doseCount: over.doseCount ?? credited,
+    expected: Math.round(expected * 10) / 10,
+    adherence: expected > 0 ? Math.min(100, Math.round((credited / expected) * 100)) : 0,
+    credited,
+    expectedExact: expected,
+    attributable: over.attributable ?? { credited, expected },
+  };
+}
 
 /**
  * The detail sections' inputs and payload for a test that is about something
@@ -19,6 +42,8 @@ export const emptyDetailInputs = {
   inventoryEvents: [],
   medicationFacts: [],
   window: { from: new Date("2026-01-01T00:00:00Z"), to: null },
+  // After every day any fixture names, so no fixture day is "today".
+  todayKey: "2027-06-01",
 } satisfies Partial<AnalyticsCompositionInputs>;
 
 type Detail = ReturnType<typeof composeAnalyticsPageData>["detail"];
@@ -52,6 +77,7 @@ export const emptyDetail: Detail = {
     adherence: null,
     days: 0,
   })),
+  weekdayAdherenceOmits: false,
   skipsByWeekday: [0, 0, 0, 0, 0, 0, 0],
   weekGrid: Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0)),
   timing: null,

@@ -19,6 +19,8 @@ import type { AnalyticsFilter, InsightInputs } from "$lib/server/analytics";
 // The load reads the clock for the default previous-period window and for
 // the date params' "no later than tomorrow" ceiling, so it is frozen.
 const NOW = new Date("2026-08-21T12:00:00Z");
+// Local (UTC) midnight 90 civil days before NOW's date: the default preset.
+const PRESET_90_START = new Date("2026-05-23T00:00:00Z");
 vi.useFakeTimers({ toFake: ["Date"] });
 vi.setSystemTime(NOW);
 
@@ -144,6 +146,7 @@ type LoadData = {
   };
   from: string;
   to: string;
+  range: { fromKey: string; toKey: string; days: number } | null;
   medications: MedOption[];
   selectedMedIds: string[];
 };
@@ -218,6 +221,31 @@ describe("analytics load: period resolution", () => {
   });
 });
 
+describe("analytics load: one preset boundary per request", () => {
+  // Each query used to work the preset start out again from its own clock, so
+  // a load running across local midnight had queries a day apart. The load
+  // now resolves it once and every windowed query is handed the same instant.
+  it("hands every windowed query the same preset start, and no end", async () => {
+    await runLoad("?period=7");
+
+    const start = new Date("2026-08-14T00:00:00Z");
+    for (const call of [dailyCountsCalls[0], medStatsCalls[0], hourlyCalls[0]]) {
+      expect(call.filter?.from).toEqual(start);
+      expect(call.filter?.to).toBeUndefined();
+    }
+    // ...which is the instant the previous window ends on.
+    expect(dailyCountsCalls[1].filter?.to).toEqual(start);
+  });
+
+  it("does not turn a preset into a custom range on the page", async () => {
+    // The filter has a `from` either way; only `customRange` says "custom".
+    const d = await runLoad("?period=7");
+    expect(d.range).toBeNull();
+    expect(d.from).toBe("");
+    expect(d.to).toBe("");
+  });
+});
+
 describe("analytics load: date range params", () => {
   it("applies a custom range to the queries and echoes the raw strings back", async () => {
     const d = await runLoad("?from=2026-08-01&to=2026-08-10");
@@ -229,16 +257,24 @@ describe("analytics load: date range params", () => {
     expect(d.to).toBe("2026-08-10");
   });
 
+  // From here on "not applied as a range" means the queries got the PRESET
+  // window: `from` is the preset's own start (the load resolves it once and
+  // hands it over, so `from` is never undefined) and there is no `to`. These
+  // used to assert `from` undefined, which was true only while each query
+  // recomputed the preset start itself.
   it("echoes a lone valid `from` without applying it as a range", async () => {
     const d = await runLoad("?from=2026-08-01");
-    expect(dailyCountsCalls[0].filter?.from).toBeUndefined();
+    expect(dailyCountsCalls[0].filter?.from).toEqual(PRESET_90_START);
+    expect(dailyCountsCalls[0].filter?.to).toBeUndefined();
+    expect(d.range).toBeNull();
     expect(d.from).toBe("2026-08-01");
     expect(d.to).toBe("");
   });
 
   it("drops an unparseable date rather than throwing", async () => {
     const d = await runLoad("?from=not-a-date&to=2026-08-10");
-    expect(dailyCountsCalls[0].filter?.from).toBeUndefined();
+    expect(dailyCountsCalls[0].filter?.from).toEqual(PRESET_90_START);
+    expect(dailyCountsCalls[0].filter?.to).toBeUndefined();
     expect(d.from).toBe("");
     expect(d.to).toBe("2026-08-10");
   });
@@ -246,7 +282,8 @@ describe("analytics load: date range params", () => {
   it("rejects a date earlier than the 2020 floor", async () => {
     const d = await runLoad("?from=2019-12-31&to=2026-08-10");
     expect(d.from).toBe("");
-    expect(dailyCountsCalls[0].filter?.from).toBeUndefined();
+    expect(dailyCountsCalls[0].filter?.from).toEqual(PRESET_90_START);
+    expect(dailyCountsCalls[0].filter?.to).toBeUndefined();
   });
 
   it("rejects a date beyond the future ceiling", async () => {
@@ -285,8 +322,9 @@ describe("analytics load: date range params", () => {
   it("declines to apply a range whose end precedes its start", async () => {
     const d = await runLoad("?from=2026-08-20&to=2026-08-01");
 
-    expect(dailyCountsCalls[0].filter?.from).toBeUndefined();
+    expect(dailyCountsCalls[0].filter?.from).toEqual(PRESET_90_START);
     expect(dailyCountsCalls[0].filter?.to).toBeUndefined();
+    expect(d.range).toBeNull();
     // Echoed, so the date inputs keep what was typed — the same treatment a
     // lone valid `from` gets.
     expect(d.from).toBe("2026-08-20");

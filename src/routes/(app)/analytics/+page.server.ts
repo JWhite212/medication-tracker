@@ -27,18 +27,22 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
   const timezone = locals.user!.timezone;
   const { preferences } = await parent();
 
-  const { period, customRange, previousRange, fromParam, toParam } = resolveAnalyticsQuery(
-    url.searchParams,
-    preferences.heatmapPeriod,
-    timezone,
-  );
+  const { period, customRange, windowStart, todayKey, previousRange, fromParam, toParam } =
+    resolveAnalyticsQuery(url.searchParams, preferences.heatmapPeriod, timezone);
 
   const medicationOptions = await getMedicationOptions(userId);
   const medicationIds = resolveMedicationFilter(
     url.searchParams.getAll("med"),
     medicationOptions.map((m) => m.id),
   );
-  const analyticsFilter: AnalyticsFilter = { ...customRange, medicationIds };
+  // Every query gets the window's start from the ONE resolution above. For a
+  // preset that is `from` with no `to`, which `analyticsWindow` reads as "from
+  // then on"; left to themselves the queries each recompute the preset start
+  // from their own clock. Whether the window is CUSTOM is `customRange`'s to
+  // say, never this filter's: it has a `from` either way.
+  const analyticsFilter: AnalyticsFilter = customRange
+    ? { ...customRange, medicationIds }
+    : { from: windowStart, medicationIds };
 
   const [
     dailyCounts,
@@ -103,6 +107,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
     prevDoseEvents,
     inventoryEvents,
     medicationFacts,
-    window: analyticsWindow(period, timezone, customRange),
+    window: analyticsWindow(period, timezone, analyticsFilter),
+    todayKey,
   });
 };

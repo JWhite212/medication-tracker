@@ -309,6 +309,7 @@
       streak={data.streak}
       runs={detail.runs}
       weekdayAdherence={detail.weekdayAdherence}
+      weekdayAdherenceOmits={detail.weekdayAdherenceOmits}
       skipsByWeekday={detail.skipsByWeekday}
       {dateFormat}
     />

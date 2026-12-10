@@ -11,7 +11,10 @@ import {
   calculateOveruse,
   calculateTrend,
   buildInsights,
+  expectedOnDayFor,
+  expectedPerDayFor,
   expectedPerDayForSchedules,
+  isDayAttributable,
   resolveMedicationFilter,
 } from "$lib/server/analytics";
 import type { InsightInputs } from "$lib/server/analytics";
@@ -430,6 +433,72 @@ describe("expectedPerDayForSchedules", () => {
       schedule({ id: "c", scheduleKind: "prn" }),
     ]);
     expect(total).toBeCloseTo(2 + 1, 5);
+  });
+});
+
+describe("expectedOnDayFor", () => {
+  const MONDAY = 1;
+  const TUESDAY = 2;
+  const mondaysAndFridays = schedule({
+    scheduleKind: "fixed_time",
+    timeOfDay: "09:00",
+    daysOfWeek: [1, 5],
+  });
+
+  it("counts a weekday-restricted dose on its weekdays and nowhere else", () => {
+    expect(expectedOnDayFor([mondaysAndFridays], "scheduled", null, MONDAY)).toBe(1);
+    expect(expectedOnDayFor([mondaysAndFridays], "scheduled", null, TUESDAY)).toBe(0);
+    // The average rate still spreads it: the headline denominator is unmoved.
+    expect(expectedPerDayFor([mondaysAndFridays], "scheduled", null)).toBeCloseTo(2 / 7, 10);
+  });
+
+  it("counts an unrestricted fixed-time dose every day, null or empty days alike", () => {
+    for (const daysOfWeek of [null, []]) {
+      const everyDay = schedule({ scheduleKind: "fixed_time", timeOfDay: "09:00", daysOfWeek });
+      expect(expectedOnDayFor([everyDay], "scheduled", null, TUESDAY)).toBe(1);
+    }
+  });
+
+  it("leaves an interval row spread evenly, whatever the weekday", () => {
+    const weekly = schedule({ scheduleKind: "interval", intervalHours: "168" });
+    expect(expectedOnDayFor([weekly], "scheduled", null, MONDAY)).toBeCloseTo(1 / 7, 10);
+    expect(expectedOnDayFor([weekly], "scheduled", null, TUESDAY)).toBeCloseTo(1 / 7, 10);
+  });
+
+  it("keeps expectedPerDayFor's guards: PRN rows, the legacy column, the scheduled gate", () => {
+    expect(expectedOnDayFor([schedule({ scheduleKind: "prn" })], "scheduled", "8", MONDAY)).toBe(0);
+    expect(expectedOnDayFor(undefined, "scheduled", "8", MONDAY)).toBe(3);
+    expect(expectedOnDayFor([], "scheduled", "8", MONDAY)).toBe(3);
+    // A PRN medication carrying a stale legacy interval expects nothing.
+    expect(expectedOnDayFor(undefined, "as_needed", "8", MONDAY)).toBe(0);
+    expect(expectedOnDayFor(undefined, "scheduled", "0", MONDAY)).toBe(0);
+  });
+});
+
+describe("isDayAttributable", () => {
+  const interval = (intervalHours: string) => schedule({ scheduleKind: "interval", intervalHours });
+  const fixed = schedule({ scheduleKind: "fixed_time", timeOfDay: "09:00", daysOfWeek: [1] });
+
+  it("is false only for an interval longer than a day", () => {
+    expect(isDayAttributable([interval("24")], "scheduled", null)).toBe(true);
+    expect(isDayAttributable([interval("8")], "scheduled", null)).toBe(true);
+    expect(isDayAttributable([interval("24.5")], "scheduled", null)).toBe(false);
+    expect(isDayAttributable([interval("168")], "scheduled", null)).toBe(false);
+  });
+
+  it("is true for fixed-time and PRN rows, and false once any row is a long interval", () => {
+    expect(isDayAttributable([fixed], "scheduled", null)).toBe(true);
+    expect(isDayAttributable([schedule({ scheduleKind: "prn" })], "as_needed", null)).toBe(true);
+    expect(isDayAttributable([fixed, interval("48")], "scheduled", null)).toBe(false);
+  });
+
+  it("reads the legacy column only without schedule rows, and only when scheduled", () => {
+    expect(isDayAttributable(undefined, "scheduled", "48")).toBe(false);
+    expect(isDayAttributable(undefined, "scheduled", "12")).toBe(true);
+    // Schedule rows win over a stale legacy interval.
+    expect(isDayAttributable([fixed], "scheduled", "48")).toBe(true);
+    // An as-needed medication expects nothing, so there is nothing to leave out.
+    expect(isDayAttributable(undefined, "as_needed", "48")).toBe(true);
   });
 });
 

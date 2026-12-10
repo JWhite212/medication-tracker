@@ -66,9 +66,9 @@ const RANGE_SHORTFALL_TOLERANCE_MS = 2 * 60 * 60 * 1000 + 1;
  * day keys via `isActiveOn`, so the two still part company on a lifecycle edge
  * falling mid-day. Converging them needs a shared civil-day counter and a
  * timezone in this module. The two doors now agree that `rangeTo` is the
- * EXCLUSIVE end of a range of local midnights (a preset still passes `now`),
- * which was the precondition; the counter itself is deliberately not this
- * change.
+ * EXCLUSIVE end of a range of local midnights (`getPerMedicationStats` stops
+ * every window at the start of today, a preset included), which was the
+ * precondition; the counter itself is deliberately not this change.
  */
 export function clampEffectiveDays(
   rangeFrom: Date,

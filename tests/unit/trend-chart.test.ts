@@ -40,8 +40,13 @@ describe("buildTrendChartShape", () => {
 
 describe("bucketTrend", () => {
   const key = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+  // `adherence` is the percent of `expected` that was credited, so the
+  // fixtures read as they always did; the function is handed the exact pair.
   const days = (n: number, of: (i: number) => { expected: number; adherence: number }) =>
-    Array.from({ length: n }, (_, i) => ({ date: key(i), ...of(i) }));
+    Array.from({ length: n }, (_, i) => {
+      const { expected, adherence } = of(i);
+      return { date: key(i), expectedExact: expected, credited: (adherence / 100) * expected };
+    });
 
   it("keeps one point per day up to the limit, with a gap where nothing was expected", () => {
     const plan = bucketTrend(
@@ -77,6 +82,34 @@ describe("bucketTrend", () => {
       6,
     );
     expect(plan.points.map((p) => p.value)).toEqual([50, null]);
+  });
+
+  it("scores a weekly medication taken every week 100%, not a seventh", () => {
+    // What the series emits for one dose every 168 hours: a seventh of a dose
+    // expected each day, and the dose day credited whole. Summed over the
+    // week that is 1 of 1. Rebuilt from the rounded display fields (expected
+    // 0.1, the dose day capped at 100%) it was 10 over 0.7, a flat 14%.
+    const plan = bucketTrend(
+      days(14, () => ({ expected: 1 / 7, adherence: 0 })).map((d, i) => ({
+        ...d,
+        credited: i % 7 === 2 ? 1 : 0,
+      })),
+      6,
+    );
+    expect(plan.points.map((p) => p.value)).toEqual([100, 100]);
+  });
+
+  it("caps a week at 100 when its credit runs past what it expected", () => {
+    // A dose every 48 hours, taken on four of a week's days: 4 credited over
+    // 3.5 expected.
+    const plan = bucketTrend(
+      days(7, () => ({ expected: 0.5, adherence: 0 })).map((d, i) => ({
+        ...d,
+        credited: i % 2 === 0 ? 1 : 0,
+      })),
+      6,
+    );
+    expect(plan.points.map((p) => p.value)).toEqual([100]);
   });
 
   it("returns no points for an empty series", () => {

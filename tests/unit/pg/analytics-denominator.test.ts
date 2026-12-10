@@ -178,12 +178,16 @@ describe("the two denominators", () => {
 
 describe("lifecycle clamping still holds", () => {
   it("does not expect doses from before a medication was added", async () => {
-    // Added at the window midpoint: 15 days of the 30-day window.
+    // Added at noon on 6 August. The window now stops at the start of today
+    // (21 August) instead of at `now`, so what is left is the afternoon of
+    // the 6th, which is a partial day and not charged, and the fourteen
+    // whole days 7-20 August. This read 15 while the window ran to noon
+    // today: the half day at each end added up to one.
     await seedDailyMed("m1", { startedAt: MID_WINDOW });
 
     const stats = await getPerMedicationStats("u1", 30, "UTC");
 
-    expect(stats[0].expectedTotal).toBe(15);
+    expect(stats[0].expectedTotal).toBe(14);
   });
 
   it("ignores a medication whose whole lifecycle predates the window", async () => {
@@ -391,9 +395,11 @@ describe("the status breakdown aggregates per medication", () => {
  */
 describe("the effective-days clamp", () => {
   it("does not charge a whole day for a half-elapsed one", async () => {
-    // Default window: [NOW-30d, NOW] = [2026-07-22T12:00Z, 2026-08-21T12:00Z].
-    // Started at midnight on 6 August, so the clipped span is 15 days and
-    // 12 hours. Fifteen 20:00 slots have come due and all fifteen were taken.
+    // Default window: the 30 whole days before today, [2026-07-22T00:00Z,
+    // 2026-08-21T00:00Z). Started at midnight on 6 August, 15 days and 12
+    // hours before `now`: fifteen whole days, and the half-elapsed today is
+    // not charged. Fifteen 20:00 slots have come due and all fifteen were
+    // taken.
     await pgDb.seedMedication({
       id: "m1",
       name: "Evening med",

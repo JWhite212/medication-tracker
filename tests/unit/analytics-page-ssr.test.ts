@@ -12,6 +12,7 @@ import { ssrDocument, runAxe, evaluatedRules } from "./helpers/axe-ssr";
 import { textOf } from "./helpers/dom-names";
 import { STATUS_TOKEN } from "./helpers/status-token";
 import { preferencesFixture } from "./helpers/preferences-fixture";
+import { emptyDetail } from "./helpers/analytics-detail-fixture";
 
 /**
  * Analytics reports numbers; it does not judge them. A 42% average printed
@@ -46,7 +47,10 @@ const data = {
   user,
   preferences,
   insights: [],
-  medications: [],
+  medications: [{ id: "m1", name: "Ibuprofen", colour: "#ef4444", isArchived: false }],
+  // 42% is a measured average, so adherence applies; everything else in the
+  // detail sections is empty and renders nothing.
+  detail: { ...emptyDetail, adherenceApplies: true },
   selectedMedIds: [],
   period: 90,
   from: "",

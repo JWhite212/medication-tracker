@@ -25,6 +25,7 @@ import {
   resolveAnalyticsQuery,
   type AnalyticsCompositionInputs,
 } from "$lib/server/analytics/page-data";
+import { emptyDetailInputs } from "./helpers/analytics-detail-fixture";
 import { clampEffectiveDays } from "$lib/server/analytics/lifecycle";
 import {
   foldDoseStatusBreakdown,
@@ -410,6 +411,7 @@ describe("the Analytics scene's date range", () => {
         prevDailyCounts: [],
         prevMedStats: [],
         refillForecast: [],
+        ...emptyDetailInputs,
       } as unknown as AnalyticsCompositionInputs);
       expect([page.from, page.to], search).toEqual(["", ""]);
     }

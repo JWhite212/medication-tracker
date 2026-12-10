@@ -16,6 +16,22 @@ import type { getMedicationOptions } from "$lib/server/medications";
 import type { MedicationSchedule } from "$lib/server/schedules";
 import { HEATMAP_PERIOD_BOUNDS } from "$lib/preferences/schema";
 import { inclusiveDayCount, isoDayKey } from "$lib/utils/time";
+import {
+  adherenceByWeekday,
+  fixedTimeTargetsByMedication,
+  medicationDetails,
+  planBuckets,
+  recentActivity,
+  sideEffectTimeline,
+  skipsByWeekday,
+  stockHistory,
+  summariseRuns,
+  timingAgainstSchedule,
+  weekGrid,
+  type DoseEvent,
+  type InventoryEvent,
+  type MedicationFact,
+} from "$lib/server/analytics/detail";
 
 /**
  * Everything the analytics page computes once its data is in hand.
@@ -176,7 +192,172 @@ export type AnalyticsCompositionInputs = {
   prevDailyCounts: Resolved<typeof getDailyDoseCounts>;
   prevMedStats: Resolved<typeof getPerMedicationStats>;
   refillForecast: Resolved<typeof getRefillForecast>;
+  /** `getPerMedicationStats` with `includeAsNeeded: true`: every medication. */
+  allMedStats: Resolved<typeof getPerMedicationStats>;
+  /** Every dose row in the window, any status (`getDoseEvents`). */
+  doseEvents: DoseEvent[];
+  prevDoseEvents: DoseEvent[];
+  inventoryEvents: InventoryEvent[];
+  medicationFacts: MedicationFact[];
+  /** `analyticsWindow` for the current window: the span the queries covered. */
+  window: { from: Date; to: Date | null };
 };
+
+/** One row of the period-over-period table. `null` = nothing to measure. */
+export type ComparisonRow = {
+  key: "doses" | "adherence" | "active-days" | "skipped" | "side-effects";
+  label: string;
+  unit: "count" | "percent";
+  current: number | null;
+  previous: number | null;
+};
+
+const countWhere = (events: readonly DoseEvent[], status: DoseEvent["status"]) =>
+  events.reduce((n, e) => n + (e.status === status ? 1 : 0), 0);
+
+const sideEffectEntries = (events: readonly DoseEvent[]) =>
+  events.reduce((n, e) => n + (e.status === "taken" ? (e.sideEffects?.length ?? 0) : 0), 0);
+
+/**
+ * Everything below the status breakdown: the sections that regroup the
+ * window's raw rows. Kept apart from the headline arithmetic above it so the
+ * two can be read, and tested, separately.
+ */
+function composeDetail(
+  input: AnalyticsCompositionInputs,
+  headline: {
+    totalDoses: number;
+    prevTotalDoses: number;
+    avgAdherence: number;
+    prevAvgAdherence: number;
+  },
+) {
+  const {
+    timezone,
+    medicationOptions,
+    medStats,
+    prevMedStats,
+    dailyCounts,
+    prevDailyCounts,
+    dailyAdherence,
+    schedulesByMed,
+    allMedStats,
+    doseEvents,
+    prevDoseEvents,
+    inventoryEvents,
+    medicationFacts,
+    window,
+  } = input;
+
+  // Whether ANY adherence figure means something. An as-needed-only account
+  // expects nothing, and `averageAdherence` then returns a 0 nobody measured;
+  // the page shows a dash instead of printing it.
+  const adherenceApplies = medStats.some((s) => s.expectedTotal > 0);
+  const prevAdherenceApplies = prevMedStats.some((s) => s.expectedTotal > 0);
+
+  const plan = planBuckets(dailyAdherence);
+  const timing = timingAgainstSchedule(
+    doseEvents,
+    fixedTimeTargetsByMedication(schedulesByMed),
+    timezone,
+  );
+  const runs = summariseRuns(dailyAdherence);
+  const medications = medicationDetails({
+    allStats: allMedStats,
+    scheduledIds: new Set(medStats.map((s) => s.medicationId)),
+    archivedIds: new Set(medicationOptions.filter((m) => m.isArchived).map((m) => m.id)),
+    events: doseEvents,
+    plan,
+    timing,
+    timezone,
+  });
+
+  const prevTakenByMed = new Map<string, number>();
+  for (const event of prevDoseEvents) {
+    if (event.status !== "taken") continue;
+    prevTakenByMed.set(event.medicationId, (prevTakenByMed.get(event.medicationId) ?? 0) + 1);
+  }
+  const asNeeded = medications
+    .filter((m) => m.kind === "as-needed" && m.takenEvents > 0)
+    .map((m) => ({
+      medicationId: m.medicationId,
+      medicationName: m.medicationName,
+      colour: m.colour,
+      takenEvents: m.takenEvents,
+      takenQuantity: m.takenQuantity,
+      activeDays: m.activeDays,
+      // A weekly rate needs at least a week to be a rate.
+      perWeek:
+        runs.totalDays >= 7 ? Math.round((m.takenEvents / (runs.totalDays / 7)) * 10) / 10 : null,
+      previousTaken: prevTakenByMed.get(m.medicationId) ?? 0,
+      lastTakenAt: m.lastTakenAt,
+      spark: m.spark,
+    }));
+
+  const sideEffects = sideEffectTimeline(doseEvents, plan, timezone);
+
+  const hasPrevious = prevDoseEvents.length > 0 || prevAdherenceApplies;
+  const previous = (value: number) => (hasPrevious ? value : null);
+  const comparison: ComparisonRow[] = [
+    {
+      key: "doses",
+      label: "Doses taken",
+      unit: "count",
+      current: headline.totalDoses,
+      previous: previous(headline.prevTotalDoses),
+    },
+    {
+      key: "adherence",
+      label: "Average adherence",
+      unit: "percent",
+      current: adherenceApplies ? headline.avgAdherence : null,
+      previous: prevAdherenceApplies ? headline.prevAvgAdherence : null,
+    },
+    {
+      key: "active-days",
+      label: "Days with a dose",
+      unit: "count",
+      current: dailyCounts.length,
+      previous: previous(prevDailyCounts.length),
+    },
+    {
+      key: "skipped",
+      label: "Doses skipped",
+      unit: "count",
+      current: countWhere(doseEvents, "skipped"),
+      previous: previous(countWhere(prevDoseEvents, "skipped")),
+    },
+    {
+      key: "side-effects",
+      label: "Side effects logged",
+      unit: "count",
+      current: sideEffectEntries(doseEvents),
+      previous: previous(sideEffectEntries(prevDoseEvents)),
+    },
+  ];
+
+  return {
+    adherenceApplies,
+    bucketDays: plan.size,
+    comparison,
+    hasPrevious,
+    runs,
+    weekdayAdherence: adherenceByWeekday(dailyAdherence),
+    skipsByWeekday: skipsByWeekday(doseEvents, timezone),
+    weekGrid: weekGrid(doseEvents, timezone),
+    timing,
+    medications,
+    asNeeded,
+    sideEffects,
+    stock: stockHistory(inventoryEvents, medicationFacts),
+    activity: recentActivity({
+      events: doseEvents,
+      inventoryEvents,
+      facts: medicationFacts,
+      window,
+    }),
+  };
+}
 
 /**
  * The headline "average adherence": the mean over medications that expected
@@ -218,6 +399,19 @@ export function composeAnalyticsPageData(input: AnalyticsCompositionInputs) {
     refillForecast,
   } = input;
 
+  const totalDoses = dailyCounts.reduce((a, d) => a + d.count, 0);
+  const prevTotalDoses = prevDailyCounts.reduce((a, d) => a + d.count, 0);
+
+  const avgAdherence = averageAdherence(medStats);
+  const prevAvgAdherence = averageAdherence(prevMedStats);
+
+  const detail = composeDetail(input, {
+    totalDoses,
+    prevTotalDoses,
+    avgAdherence,
+    prevAvgAdherence,
+  });
+
   const relevantRefills = medicationIds
     ? refillForecast.filter((r) => medicationIds.includes(r.medicationId))
     : refillForecast;
@@ -246,12 +440,6 @@ export function composeAnalyticsPageData(input: AnalyticsCompositionInputs) {
     timezone,
   );
 
-  const totalDoses = dailyCounts.reduce((a, d) => a + d.count, 0);
-  const prevTotalDoses = prevDailyCounts.reduce((a, d) => a + d.count, 0);
-
-  const avgAdherence = averageAdherence(medStats);
-  const prevAvgAdherence = averageAdherence(prevMedStats);
-
   const insights = buildInsights({
     totalDoses,
     prevTotalDoses,
@@ -270,6 +458,7 @@ export function composeAnalyticsPageData(input: AnalyticsCompositionInputs) {
       (r) => r.severity === "critical" || r.severity === "warning",
     ).length,
     streak,
+    timing: detail.timing,
   });
 
   const trends = {
@@ -313,5 +502,6 @@ export function composeAnalyticsPageData(input: AnalyticsCompositionInputs) {
     to: toParam ?? "",
     medications: medicationOptions,
     selectedMedIds: medicationIds ?? [],
+    detail,
   };
 }

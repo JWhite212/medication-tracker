@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildTrendChartShape } from "$lib/utils/trend-chart";
+import { bucketTrend, buildTrendChartShape, DAILY_TREND_LIMIT } from "$lib/utils/trend-chart";
 
 describe("buildTrendChartShape", () => {
   it("places values on a fixed 0-100 scale, not the range it is given", () => {
@@ -35,5 +35,51 @@ describe("buildTrendChartShape", () => {
       areas: [],
       dots: [],
     });
+  });
+});
+
+describe("bucketTrend", () => {
+  const key = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+  const days = (n: number, of: (i: number) => { expected: number; adherence: number }) =>
+    Array.from({ length: n }, (_, i) => ({ date: key(i), ...of(i) }));
+
+  it("keeps one point per day up to the limit, with a gap where nothing was expected", () => {
+    const plan = bucketTrend(
+      days(DAILY_TREND_LIMIT, (i) => ({ expected: i === 1 ? 0 : 1, adherence: 50 })),
+    );
+    expect(plan.size).toBe(1);
+    expect(plan.points).toHaveLength(DAILY_TREND_LIMIT);
+    expect(plan.points[0]).toEqual({ from: "2026-01-01", to: "2026-01-01", value: 50 });
+    expect(plan.points[1].value).toBeNull();
+  });
+
+  it("pools by week one day past the limit, and the last week may be short", () => {
+    const plan = bucketTrend(days(DAILY_TREND_LIMIT + 1, () => ({ expected: 1, adherence: 100 })));
+    expect(plan.size).toBe(7);
+    expect(plan.points).toHaveLength(14);
+    expect(plan.points[0]).toEqual({ from: "2026-01-01", to: "2026-01-07", value: 100 });
+    expect(plan.points[13]).toEqual({ from: "2026-04-02", to: "2026-04-03", value: 100 });
+  });
+
+  it("weights a week by what each day expected, not by the day", () => {
+    // Six days expecting 1 at 100% and one day expecting 4 at 0%: 6 of 10
+    // doses, where a plain mean of the days would say 86%.
+    const plan = bucketTrend(
+      days(7, (i) => (i === 3 ? { expected: 4, adherence: 0 } : { expected: 1, adherence: 100 })),
+      6,
+    );
+    expect(plan.points.map((p) => p.value)).toEqual([60]);
+  });
+
+  it("leaves a day expecting nothing out of its week, and a week of them is a gap", () => {
+    const plan = bucketTrend(
+      days(14, (i) => ({ expected: i === 0 ? 2 : 0, adherence: i === 0 ? 50 : 0 })),
+      6,
+    );
+    expect(plan.points.map((p) => p.value)).toEqual([50, null]);
+  });
+
+  it("returns no points for an empty series", () => {
+    expect(bucketTrend([])).toEqual({ size: 1, points: [] });
   });
 });

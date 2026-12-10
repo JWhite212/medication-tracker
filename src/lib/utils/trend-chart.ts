@@ -65,3 +65,42 @@ export function buildTrendChartShape(
 
   return shape;
 }
+
+/** Longest series drawn one point per day. Past it, days are pooled by week. */
+export const DAILY_TREND_LIMIT = 92;
+
+export type TrendPoint = { from: string; to: string; value: number | null };
+export type TrendPlan = { size: 1 | 7; points: TrendPoint[] };
+
+/**
+ * One point per day up to `DAILY_TREND_LIMIT` days, one per seven days beyond
+ * it: a year of daily points on a phone is a solid block, not a line.
+ *
+ * A week's value is weighted by what each day expected, so it is the week's
+ * own taken-over-expected and a day expecting one dose cannot outvote a day
+ * expecting three. A day expecting nothing adds nothing, and a week of such
+ * days is `null` (a gap), never 0%. Weeks count from the first day of the
+ * series, so the last one may be short.
+ */
+export function bucketTrend(
+  series: readonly { date: string; expected: number; adherence: number }[],
+  limit: number = DAILY_TREND_LIMIT,
+): TrendPlan {
+  const size = series.length > limit ? 7 : 1;
+  const points: TrendPoint[] = [];
+  for (let start = 0; start < series.length; start += size) {
+    const days = series.slice(start, start + size);
+    let expected = 0;
+    let credited = 0;
+    for (const day of days) {
+      expected += day.expected;
+      credited += day.adherence * day.expected;
+    }
+    points.push({
+      from: days[0].date,
+      to: days[days.length - 1].date,
+      value: expected > 0 ? Math.round(credited / expected) : null,
+    });
+  }
+  return { size, points };
+}

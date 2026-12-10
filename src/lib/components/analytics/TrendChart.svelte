@@ -1,6 +1,6 @@
 <script lang="ts">
   import GlassCard from "$components/ui/GlassCard.svelte";
-  import { buildTrendChartShape } from "$lib/utils/trend-chart";
+  import { bucketTrend, buildTrendChartShape } from "$lib/utils/trend-chart";
   import { dayKeyLabel, plural } from "$lib/utils/analytics-format";
   import type { DateFormat } from "$lib/utils/time";
 
@@ -20,20 +20,23 @@
 
   // A day that expected nothing has no adherence. It is a gap in the line,
   // not a 0%: the series scores it 0 only because it has to return a number.
-  const values = $derived(series.map((d) => (d.expected > 0 ? d.adherence : null)));
+  // Past `DAILY_TREND_LIMIT` days the points are weeks, which `bucketTrend` owns.
+  const plan = $derived(bucketTrend(series));
+  const weekly = $derived(plan.size === 7);
+  const values = $derived(plan.points.map((p) => p.value));
   const measured = $derived(values.filter((v): v is number => v !== null));
   const shape = $derived(buildTrendChartShape(values, W, H));
 
-  const first = $derived(series[0]?.date);
-  const last = $derived(series[series.length - 1]?.date);
-  const middle = $derived(series[Math.floor((series.length - 1) / 2)]?.date);
+  const first = $derived(plan.points[0]?.from);
+  const last = $derived(plan.points[plan.points.length - 1]?.to);
+  const middle = $derived(plan.points[Math.floor((plan.points.length - 1) / 2)]?.from);
 
   const summary = $derived(
     measured.length === 0
       ? ""
-      : `Daily adherence from ${dayKeyLabel(first, dateFormat)} to ${dayKeyLabel(last, dateFormat)}: ` +
+      : `${weekly ? "Weekly" : "Daily"} adherence from ${dayKeyLabel(first, dateFormat)} to ${dayKeyLabel(last, dateFormat)}: ` +
           `lowest ${Math.min(...measured)}%, highest ${Math.max(...measured)}%, ` +
-          `over ${plural(measured.length, "day")} with a scheduled dose.`,
+          `over ${plural(measured.length, weekly ? "week" : "day")} with a scheduled dose.`,
   );
 </script>
 
@@ -41,7 +44,12 @@
   <GlassCard>
     <h2 {id} class="mb-1 scroll-mt-6 text-lg font-semibold">Adherence over time</h2>
     <p class="text-text-muted mb-4 text-xs">
-      Each day's scheduled doses taken. The line breaks on days with nothing scheduled.
+      {#if weekly}
+        Each week's scheduled doses taken, in weeks counted from the first day shown. The line
+        breaks on weeks with nothing scheduled.
+      {:else}
+        Each day's scheduled doses taken. The line breaks on days with nothing scheduled.
+      {/if}
     </p>
     <div class="flex gap-2">
       <div
@@ -98,7 +106,7 @@
         </svg>
         <div class="text-text-muted mt-1 flex justify-between text-[10px]" aria-hidden="true">
           <span>{dayKeyLabel(first, dateFormat)}</span>
-          {#if series.length > 2}<span>{dayKeyLabel(middle, dateFormat)}</span>{/if}
+          {#if plan.points.length > 2}<span>{dayKeyLabel(middle, dateFormat)}</span>{/if}
           <span>{dayKeyLabel(last, dateFormat)}</span>
         </div>
       </div>

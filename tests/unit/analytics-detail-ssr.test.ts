@@ -353,6 +353,38 @@ describe("the analytics page with every detail section", () => {
   });
 });
 
+describe("the adherence trend over a long range", () => {
+  const key = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+  const longSeries = Array.from({ length: 365 }, (_, i) => ({
+    date: key(i),
+    doseCount: 1,
+    expected: 1,
+    adherence: i < 7 ? 0 : 100,
+  }));
+  const trendOf = (dailyAdherence: unknown) =>
+    cardOf(page({ dailyAdherence, detail: fullDetail }).doc, "Adherence over time");
+
+  it("draws weeks, and says so in the caption and the chart's name", () => {
+    const card = trendOf(longSeries);
+    expect(textOf(card)).toContain("Each week's scheduled doses taken");
+    expect(textOf(card)).not.toContain("Each day's");
+    const label = card.querySelector('svg[role="img"]')!.getAttribute("aria-label")!;
+    expect(label).toMatch(/^Weekly adherence from /);
+    expect(label).toContain("lowest 0%, highest 100%, over 53 weeks with a scheduled dose.");
+    // 53 weekly points, not 365 daily ones: one "L" per point after the first.
+    const line = card.querySelector('path[fill="none"]')!.getAttribute("d")!;
+    expect(line.match(/L/g)).toHaveLength(52);
+  });
+
+  it("stays daily for a short range", () => {
+    const card = trendOf(longSeries.slice(0, 30));
+    expect(textOf(card)).toContain("Each day's scheduled doses taken");
+    expect(card.querySelector('svg[role="img"]')!.getAttribute("aria-label")).toMatch(
+      /^Daily adherence from .* over 30 days with a scheduled dose\.$/,
+    );
+  });
+});
+
 describe("the analytics page for an as-needed-only account", () => {
   const { doc } = page({
     avgAdherence: 0,

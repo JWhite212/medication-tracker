@@ -177,7 +177,17 @@ export async function generateReport(
       .text(`Skipped events: ${breakdown.skippedEvents}`)
       .text(`Missed events: ${breakdown.missedEvents}`)
       .text(`Expected events: ${breakdown.expectedTotal}`)
-      .text(`Adherence: ${breakdown.adherencePercent}%`);
+      // A percentage needs something to be a percentage of. With nothing
+      // expected (as-needed medications only, or a range of just today,
+      // which has expected nothing yet) "0%" read as a failing score.
+      // The wording is about what was EXPECTED in the days counted, not about
+      // the schedule: a report of just today has scheduled doses and still
+      // expects none, because an unfinished day is not counted.
+      .text(
+        breakdown.expectedTotal > 0
+          ? `Adherence: ${breakdown.adherencePercent}%`
+          : "Adherence: not applicable (no doses expected in the days counted)",
+      );
     if (breakdown.overusePercent > 0) {
       doc.text(`Overuse: ${breakdown.overusePercent}%`);
     }

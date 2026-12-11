@@ -124,6 +124,48 @@ function summaryBlock(): string[] {
 }
 
 describe("the clinician PDF's adherence summary", () => {
+  it("says adherence does not apply when nothing was expected, never 0%", async () => {
+    // As-needed doses only: real doses, no schedule to measure them against.
+    await seedPrnMed("prn");
+    await seedDoses("prn", 3);
+
+    await generateReport("u1", "UTC", FROM, TO, "", "24h", "DD/MM/YYYY");
+
+    expect(summaryBlock()).toContain("Taken events: 3");
+    expect(summaryBlock()).toContain("Expected events: 0");
+    expect(summaryBlock()).toContain(
+      "Adherence: not applicable (no doses expected in the days counted)",
+    );
+    expect(summaryBlock().some((l) => /Adherence: \d/.test(l))).toBe(false);
+  });
+
+  it("says the same for a report of just today, which has expected nothing yet", async () => {
+    await seedScheduledMed("sched");
+
+    await generateReport(
+      "u1",
+      "UTC",
+      new Date("2026-09-01T00:00:00Z"),
+      new Date("2026-09-02T00:00:00Z"),
+      "",
+      "24h",
+      "DD/MM/YYYY",
+    );
+
+    expect(summaryBlock()).toContain("Expected events: 0");
+    expect(summaryBlock()).toContain(
+      "Adherence: not applicable (no doses expected in the days counted)",
+    );
+  });
+
+  it("still prints a real 0% when doses were expected and none taken", async () => {
+    await seedScheduledMed("sched");
+
+    await generateReport("u1", "UTC", FROM, TO, "", "24h", "DD/MM/YYYY");
+
+    expect(summaryBlock()).toContain("Adherence: 0%");
+  });
+
   it("does not claim overuse, or hide misses, for a patient who under-took", async () => {
     // 30-day window, one daily medication: 30 expected, 20 taken. Plus a
     // PRN medication taken 15 times, which expects nothing.

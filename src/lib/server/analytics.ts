@@ -20,7 +20,7 @@ import {
   foldDoseStatusBreakdown,
 } from "$lib/server/analytics/status-breakdown";
 import { intervalDosesPerDay, parseIntervalHours } from "$lib/utils/schedule-rate";
-import { dayScore } from "$lib/utils/trend-chart";
+import { creditSparseDays, type SparseDayCredit } from "$lib/server/analytics/sparse-credit";
 import { REORDER_SOON } from "$lib/utils/dashboard-copy";
 import {
   fixedTimeTargetsByMedication,
@@ -66,6 +66,37 @@ export function expectedOnDayFor(
   return expectedRate(schedules, scheduleType, legacyIntervalHours, (days) =>
     days.includes(dayOfWeek) ? 1 : 0,
   );
+}
+
+/**
+ * The part of a medication's rate that is the same every day: interval rows
+ * and fixed-time rows that name no weekday. A weekday-restricted fixed-time
+ * row is left out, because over a window it is not a rate at all: it is a
+ * COUNT of the days it names (`expectedOnWeekdaysFor`).
+ */
+export function expectedUniformPerDayFor(
+  schedules: MedicationSchedule[] | undefined,
+  scheduleType: string,
+  legacyIntervalHours: number | string | null,
+): number {
+  return expectedRate(schedules, scheduleType, legacyIntervalHours, () => 0);
+}
+
+/**
+ * Doses a medication's weekday-restricted fixed-time rows expect on one civil
+ * day: the other half of `expectedUniformPerDayFor`, so the two always sum to
+ * `expectedOnDayFor`. The legacy column has no weekdays and contributes 0.
+ */
+export function expectedOnWeekdaysFor(
+  schedules: MedicationSchedule[] | undefined,
+  dayOfWeek: number,
+): number {
+  let doses = 0;
+  for (const s of schedules ?? []) {
+    if (s.scheduleKind !== "fixed_time" || !s.timeOfDay) continue;
+    if (s.daysOfWeek && s.daysOfWeek.length > 0 && s.daysOfWeek.includes(dayOfWeek)) doses += 1;
+  }
+  return doses;
 }
 
 /**
@@ -471,6 +502,26 @@ export async function getPerMedicationStats(
     buckets.set(row.medicationId, b);
   }
 
+  // The civil days the denominator charges, each with its own bounds, for the
+  // weekday-restricted rows below. Built once and shared by every medication.
+  const chargedDays: { from: Date; to: Date; dayOfWeek: number }[] = [];
+  if (rangeTo.getTime() > rangeFrom.getTime()) {
+    const firstKey = isoDayKey(rangeFrom, tz);
+    const span = inclusiveDayCount(firstKey, isoDayKey(new Date(rangeTo.getTime() - 1), tz));
+    let from = wallClockToInstant(firstKey, "00:00", tz);
+    for (let i = 0; i < span; i++) {
+      const to = wallClockToInstant(shiftDayKey(firstKey, i + 1), "00:00", tz);
+      // Clipped to the window, so a window that does not start or end on a
+      // local midnight charges neither of its part days.
+      chargedDays.push({
+        from: from.getTime() < rangeFrom.getTime() ? rangeFrom : from,
+        to: to.getTime() > rangeTo.getTime() ? rangeTo : to,
+        dayOfWeek: dayOfWeekForDayKey(shiftDayKey(firstKey, i)),
+      });
+      from = to;
+    }
+  }
+
   const includeAsNeeded = options?.includeAsNeeded ?? false;
 
   return [...buckets.values()]
@@ -486,12 +537,31 @@ export async function getPerMedicationStats(
     })
     .map((b) => {
       const sched = schedulesByMed.get(b.medicationId) ?? [];
-      const expectedPerDay = expectedPerDayFor(sched, b.scheduleType, b.scheduleIntervalHours);
+      const uniformPerDay = expectedUniformPerDayFor(
+        sched,
+        b.scheduleType,
+        b.scheduleIntervalHours,
+      );
       // Clamp the analytics window against this medication's lifecycle so
       // a med added yesterday isn't penalised for the days before it
       // existed, nor an archived one for the days after you stopped.
-      const effectiveDays = clampEffectiveDays(rangeFrom, rangeTo, b.startedAt, lifecycleEnd(b));
-      const expectedTotal = Math.round(expectedPerDay * effectiveDays);
+      const endsAt = lifecycleEnd(b);
+      const effectiveDays = clampEffectiveDays(rangeFrom, rangeTo, b.startedAt, endsAt);
+      // A weekday-restricted row is COUNTED, day by day, never spread as a
+      // share of the week. `round(days / 7)` over 90 days holding 12 Mondays
+      // expected 13 doses, so every Monday taken read "92.3%, Missed 1"; over
+      // 30 days holding 5 it expected 4 and the PDF printed "Overuse: 25%".
+      // Each day is charged by the same whole-day rule as the uniform part
+      // (`clampEffectiveDays` over that day's own bounds), so a lifecycle
+      // edge falling mid-day charges neither half.
+      let onNamedWeekdays = 0;
+      for (const day of chargedDays) {
+        const doses = expectedOnWeekdaysFor(sched, day.dayOfWeek);
+        if (doses > 0 && clampEffectiveDays(day.from, day.to, b.startedAt, endsAt) > 0) {
+          onNamedWeekdays += doses;
+        }
+      }
+      const expectedTotal = Math.round(uniformPerDay * effectiveDays) + onNamedWeekdays;
       return {
         medicationId: b.medicationId,
         medicationName: b.medicationName,
@@ -684,6 +754,32 @@ export async function getDailyAdherenceSeries(
     byMed.set(row.medicationId, row.count);
   }
 
+  // A medication on an interval longer than a day is scored by PERIOD, not
+  // by day (`creditSparseDays`): resolved here, over the whole series, before
+  // the walk below reads one day of it at a time. Today's doses are left out
+  // with today's expectation.
+  const dayKeys = Array.from({ length: span }, (_, i) => shiftDayKey(fromKey, i));
+  const dayStarts = dayKeys.map((key) => wallClockToInstant(key, "00:00", tz));
+  const sparseByMed = new Map<string, SparseDayCredit[]>();
+  for (const m of expectedByMed) {
+    if (m.attributable) continue;
+    sparseByMed.set(
+      m.id,
+      creditSparseDays(
+        dayKeys.map((key, i) => {
+          const finished = key < todayKey;
+          return {
+            expected:
+              finished && isActiveOn(dayStarts[i], m.startedAt, m.endsAt)
+                ? m.onDay(dayOfWeekForDayKey(key))
+                : 0,
+            taken: finished ? (countByDateAndMed.get(key)?.get(m.id) ?? 0) : 0,
+          };
+        }),
+      ),
+    );
+  }
+
   // Walk day KEYS, not a fixed 86_400_000 step from a local midnight. A
   // civil day is 23, 24, 24.5 or 25 hours, so the fixed step drifts across a
   // transition: measured on America/New_York with `now` a few days after the
@@ -694,8 +790,8 @@ export async function getDailyAdherenceSeries(
   // the lifecycle comparison.
   const series: DailyAdherencePoint[] = [];
   for (let i = 0; i < span; i++) {
-    const dateKey = shiftDayKey(fromKey, i);
-    const day = wallClockToInstant(dateKey, "00:00", tz);
+    const dateKey = dayKeys[i];
+    const day = dayStarts[i];
     const doseCount = countByDate.get(dateKey) ?? 0;
     const takenByMed = countByDateAndMed.get(dateKey);
     // Sum expected only across meds active on this specific day, and credit
@@ -712,22 +808,22 @@ export async function getDailyAdherenceSeries(
     // tomorrow.
     const finished = dateKey < todayKey;
     for (const m of expectedByMed) {
+      const sparse = sparseByMed.get(m.id);
+      if (sparse) {
+        expectedPerDay += sparse[i].expected;
+        creditedTaken += sparse[i].credited;
+        continue;
+      }
       const expected = finished && isActiveOn(day, m.startedAt, m.endsAt) ? m.onDay(dayOfWeek) : 0;
-      const cap = expected > 0 && expected < 1 ? 1 : expected;
-      const credited = Math.min(takenByMed?.get(m.id) ?? 0, cap);
+      const credited = Math.min(takenByMed?.get(m.id) ?? 0, expected);
       expectedPerDay += expected;
       creditedTaken += credited;
-      if (m.attributable) {
-        attributable.expected += expected;
-        attributable.credited += credited;
-      }
+      attributable.expected += expected;
+      attributable.credited += credited;
     }
     const point = { credited: creditedTaken, expectedExact: expectedPerDay, attributable };
-    const scored = dayScore(point);
     const adherence =
-      scored.expected > 0
-        ? Math.min(100, Math.round((scored.credited / scored.expected) * 100))
-        : 0;
+      expectedPerDay > 0 ? Math.min(100, Math.round((creditedTaken / expectedPerDay) * 100)) : 0;
     series.push({
       date: dateKey,
       doseCount,

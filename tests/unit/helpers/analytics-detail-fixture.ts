@@ -3,7 +3,6 @@ import type {
   composeAnalyticsPageData,
 } from "$lib/server/analytics/page-data";
 import type { DailyAdherencePoint } from "$lib/server/analytics";
-import { dayScore } from "$lib/utils/trend-chart";
 
 /**
  * One day of `getDailyAdherenceSeries`, built the way the query builds it:
@@ -21,8 +20,8 @@ export function seriesDay(
     expectedExact: expected,
     attributable: over.attributable ?? { credited, expected },
   };
-  // The day's percent comes from `dayScore`, as it does in the query.
-  const scored = dayScore(point);
+  // The day's percent is the full pair's, as it is in the query.
+  const scored = { credited, expected };
   return {
     date,
     doseCount: over.doseCount ?? credited,

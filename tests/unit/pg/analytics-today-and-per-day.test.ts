@@ -241,7 +241,13 @@ describe("the daily series expects each dose on its own day", () => {
     const series = await getDailyAdherenceSeries("u1", 14, TZ, FORTNIGHT);
     const week = series.slice(0, 7);
 
-    expect(week.find((p) => p.date === "2026-08-05")).toMatchObject({ credited: 1 });
+    // Scored on the day its seven sevenths add up, not the day it was taken.
+    expect(week.find((p) => p.date === "2026-08-05")).toMatchObject({ credited: 0 });
+    expect(week.find((p) => p.date === "2026-08-09")).toMatchObject({
+      credited: 1,
+      expectedExact: 1,
+      adherence: 100,
+    });
     expect(week.reduce((sum, p) => sum + p.credited, 0)).toBe(1);
     expect(week.reduce((sum, p) => sum + p.expectedExact, 0)).toBeCloseTo(1, 10);
     // It has no day of its own, so the weekday chart is handed none of it.
@@ -270,16 +276,23 @@ describe("the daily series expects each dose on its own day", () => {
     await pgDb.seedDose({ medicationId: "daily", takenAt: nz("2026-08-05", "08:00") });
     await pgDb.seedDose({ medicationId: "legacy", takenAt: nz("2026-08-05", "08:00") });
 
-    const day = await point("2026-08-05");
-
-    expect(day.expectedExact).toBe(1.5);
-    expect(day.credited).toBe(2);
-    expect(day.attributable).toEqual({ credited: 1, expected: 1 });
+    // The 48h medication's periods close on the 4th, the 6th, ... : the 5th
+    // carries the daily tablet alone, and the 6th carries both, with the
+    // dose taken on the 5th credited to the period it fell in.
+    expect(await point("2026-08-05")).toMatchObject({
+      expectedExact: 1,
+      credited: 1,
+      attributable: { credited: 1, expected: 1 },
+    });
+    expect(await point("2026-08-06")).toMatchObject({
+      expectedExact: 2,
+      credited: 1,
+      attributable: { credited: 0, expected: 1 },
+    });
   });
 
   it("does not move the headline denominator", async () => {
-    // Monday-only over two weeks: two expected, by the average rate
-    // (1/7 a day x 14 days), exactly as before.
+    // Monday-only over two weeks: two Mondays, two expected.
     await seedMed("m1");
     await pgDb.seedSchedule({
       medicationId: "m1",
@@ -520,17 +533,30 @@ describe("a sparse medication's dose does not pay for another's miss", () => {
 
     expect(series.map((p) => p.adherence)).toEqual([0, 100]);
     expect(bucketTrend(series).points.map((p) => p.value)).toEqual([0, 100]);
-    // The week still sums everything: the injection counts in full there.
-    expect(series[0].credited).toBe(1);
+    // Two days in, the injection's period has not closed: it is in neither
+    // day's pair, so it cannot cover the tablet.
+    expect(series[0]).toMatchObject({ credited: 0, expectedExact: 1 });
   });
 
   it("scores a day on the sparse medication when it is the only one", async () => {
     await seedMed("weekly", { scheduleIntervalHours: "168" });
     await pgDb.seedDose({ medicationId: "weekly", takenAt: nz("2026-08-05", "08:00") });
 
-    const series = await getDailyAdherenceSeries("u1", 14, TZ, range("2026-08-05", "2026-08-06"));
+    const series = await getDailyAdherenceSeries("u1", 14, TZ, range("2026-08-05", "2026-08-12"));
 
-    expect(series[0].adherence).toBe(100);
+    // Nothing is expected until a whole dose has accrued: six days that are
+    // gaps on the chart, never 0%, then the week's one dose of one.
+    expect(series.map((p) => p.expectedExact)).toEqual([0, 0, 0, 0, 0, 0, 1]);
+    expect(series[6]).toMatchObject({ credited: 1, adherence: 100 });
+    expect(bucketTrend(series).points.map((p) => p.value)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      100,
+    ]);
   });
 });
 

@@ -3,7 +3,6 @@ import {
   bucketTrend,
   buildTrendChartShape,
   DAILY_TREND_LIMIT,
-  dayScore,
   measuredTrendValues,
   trendIsDrawn,
   trendSpansYears,
@@ -120,23 +119,18 @@ describe("bucketTrend", () => {
     expect(plan.points.map((p) => p.value)).toEqual([100]);
   });
 
-  it("scores a single day on its day-attributable medications when it has any", () => {
-    // A missed daily tablet (0 of 1) beside a weekly injection taken (1 of a
-    // seventh): pooled, the day read 88%.
+  it("scores a single day on the full pair, as it does a week", () => {
+    // A sparse medication arrives scored by period (whole doses on the day
+    // its period closes), so nothing in the pair can pay for another
+    // medication's miss and a day needs no rule of its own. Here a missed
+    // daily tablet beside an injection whose period closed, taken.
     const day = {
       date: key(0),
       credited: 1,
-      expectedExact: 1 + 1 / 7,
+      expectedExact: 2,
       attributable: { credited: 0, expected: 1 },
     };
-    expect(dayScore(day)).toEqual({ credited: 0, expected: 1 });
-    expect(bucketTrend([day]).points[0].value).toBe(0);
-    // Nothing attributable that day: the full pair is all there is.
-    expect(dayScore({ ...day, attributable: { credited: 0, expected: 0 } })).toEqual({
-      credited: 1,
-      expected: 1 + 1 / 7,
-    });
-    expect(dayScore({ credited: 1, expectedExact: 2 })).toEqual({ credited: 1, expected: 2 });
+    expect(bucketTrend([day]).points[0].value).toBe(50);
   });
 
   it("sums everything once days are pooled into weeks", () => {

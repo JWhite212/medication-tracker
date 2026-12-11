@@ -161,19 +161,21 @@ export function adherenceByWeekday(
 }
 
 /**
- * Did the weekday figures leave a scheduled medication out? True when some
- * finished day expected more in all than its day-attributable medications
- * did, i.e. a medication on an interval longer than a day was expecting doses
- * inside the window. Read off the series so it respects the same lifecycle,
- * filter and window as the figures it annotates.
+ * Did the weekday figures leave a scheduled medication out? True when a
+ * medication on an interval longer than a day was running on some finished
+ * day, which the series marks. Read off the series so it respects the same
+ * lifecycle, filter and window as the figures it annotates.
+ *
+ * It used to compare the day's full expectation with its attributable one.
+ * Such a medication now expects a dose only on the day one falls due, so over
+ * a window too short for that (a weekly injection across six days) no day
+ * differed and the note vanished while the medication was still left out.
  */
 export function weekdayAdherenceOmits(
-  series: readonly (WeekdayPoint & { expectedExact: number })[],
+  series: readonly { date: string; omitsSparse: boolean }[],
   todayKey: string,
 ): boolean {
-  return series.some(
-    (day) => day.date < todayKey && day.expectedExact - day.attributable.expected > 1e-9,
-  );
+  return series.some((day) => day.date < todayKey && day.omitsSparse);
 }
 
 // ---------------------------------------------------------------------------

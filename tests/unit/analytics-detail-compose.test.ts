@@ -217,9 +217,7 @@ describe("the detail payload", () => {
   });
 
   it("says when a medication was left out of the weekday figures", () => {
-    const withWeekly = [
-      seriesDay("2026-06-01", 1 + 1 / 7, 1, { attributable: { credited: 1, expected: 1 } }),
-    ];
+    const withWeekly = [seriesDay("2026-06-01", 1, 1, { omitsSparse: true })];
     expect(compose({ dailyAdherence: withWeekly }).detail.weekdayAdherenceOmits).toBe(true);
     expect(
       compose({ dailyAdherence: [seriesDay("2026-06-01", 1, 1)] }).detail.weekdayAdherenceOmits,

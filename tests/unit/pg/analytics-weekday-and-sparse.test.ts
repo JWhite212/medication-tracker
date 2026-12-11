@@ -7,6 +7,7 @@ import { pgDb } from "../helpers/pg-db";
 
 const { getDailyAdherenceSeries, getDoseStatusBreakdown, getPerMedicationStats } =
   await import("../../../src/lib/server/analytics");
+const { weekdayAdherenceOmits } = await import("../../../src/lib/server/analytics/detail");
 const { bucketTrend } = await import("../../../src/lib/utils/trend-chart");
 const { shiftDayKey } = await import("../../../src/lib/utils/time");
 
@@ -141,7 +142,8 @@ describe("a dose on named weekdays is counted on those days", () => {
 
   it("adds named days to an every-day row on the same medication", async () => {
     // Once every day, and a second dose on Monday, Wednesday and Friday,
-    // over a fortnight from a Monday: 14 + 6.
+    // over ten days from a Monday: 10 + 5 (the 1st, 3rd, 5th, 8th, 10th).
+    // The share of the week gave 14.
     await seedMed("mix");
     await pgDb.seedSchedule({
       medicationId: "mix",
@@ -155,9 +157,9 @@ describe("a dose on named weekdays is counted on those days", () => {
       daysOfWeek: [1, 3, 5],
     });
 
-    const [stat] = await getPerMedicationStats("u1", 14, TZ, range("2026-06-01", "2026-06-15"));
+    const [stat] = await getPerMedicationStats("u1", 10, TZ, range("2026-06-01", "2026-06-11"));
 
-    expect(stat.expectedTotal).toBe(20);
+    expect(stat.expectedTotal).toBe(15);
   });
 
   it("leaves an every-day and an interval medication exactly as they were", async () => {
@@ -183,8 +185,9 @@ describe("a dose on named weekdays is counted on those days", () => {
   });
 
   it("does not charge today's named weekday on a preset", async () => {
-    // Fridays only, and today is a Friday at 09:00: the 7d preset holds one
-    // finished Friday, the 14th.
+    // Fridays only, and today is a Friday at 09:00: the 90d preset holds
+    // twelve finished Fridays, 29 May to 14 August. The share of the week
+    // gave 13, and counting today would too.
     await seedMed("fri");
     await pgDb.seedSchedule({
       medicationId: "fri",
@@ -193,9 +196,21 @@ describe("a dose on named weekdays is counted on those days", () => {
       daysOfWeek: [5],
     });
 
-    const [stat] = await getPerMedicationStats("u1", 7, TZ, { asOf: NOW });
+    const [stat] = await getPerMedicationStats("u1", 90, TZ, { asOf: NOW });
 
-    expect(stat.expectedTotal).toBe(1);
+    expect(stat.expectedTotal).toBe(12);
+  });
+
+  it("charges neither part day of a window that does not sit on local midnights", async () => {
+    // Monday 15:00 to the Monday after at 09:00: neither Monday is whole.
+    await seedMondayOnly();
+
+    const [stat] = await getPerMedicationStats("u1", 7, TZ, {
+      from: nz("2026-06-01", "15:00"),
+      to: nz("2026-06-08", "09:00"),
+    });
+
+    expect(stat.expectedTotal).toBe(0);
   });
 });
 
@@ -220,7 +235,7 @@ describe("a medication on an interval longer than a day, taken as prescribed", (
   };
 
   it.each([
-    ["on the days its periods close", shiftDayKey(FIRST, 1)],
+    ["on the days its doses fall due", shiftDayKey(FIRST, 1)],
     ["on the days between them", FIRST],
   ])("draws every week of a 48h medication at 100%%, dosing %s", async (_label, firstDose) => {
     // 98 days, pooled by week: each week expects 3.5 and holds 3 or 4 doses,
@@ -277,9 +292,63 @@ describe("a medication on an interval longer than a day, taken as prescribed", (
     );
   });
 
+  it("does not let a dose fall due today, which is not over", async () => {
+    // Every 48 hours on the 7d preset: seven finished days and today. Dose
+    // days fall due on the 2nd, 4th and 6th; today would be the 8th, and
+    // charged before it is over it drew 0% at breakfast.
+    await seedInterval("48", every(2, "2026-08-14", "2026-08-21"));
+
+    const series = await getDailyAdherenceSeries("u1", 7, TZ, { asOf: NOW });
+
+    expect(series).toHaveLength(8);
+    expect(series.map((p) => p.expectedExact)).toEqual([0, 1, 0, 1, 0, 1, 0, 0]);
+    expect(series.at(-1)).toMatchObject({ finished: false, expectedExact: 0, credited: 0 });
+  });
+
+  it("accrues nothing before the medication started or after it stopped", async () => {
+    // A weekly injection added on 1 June and archived on 22 June, seen over
+    // 11 May to 5 July. Accruing across the whole range charged three misses
+    // before it existed and two after it stopped.
+    await seedMed("sparse", {
+      startedAt: nz("2026-06-01", "00:00"),
+      archivedAt: nz("2026-06-22", "00:00"),
+      isArchived: true,
+    });
+    await pgDb.seedSchedule({
+      medicationId: "sparse",
+      scheduleKind: "interval",
+      timeOfDay: null,
+      intervalHours: "168",
+    });
+    for (const day of ["2026-06-03", "2026-06-10", "2026-06-17"]) {
+      await pgDb.seedDose({ medicationId: "sparse", takenAt: nz(day, "09:00") });
+    }
+
+    const series = await getDailyAdherenceSeries("u1", 56, TZ, range(FIRST, "2026-07-06"));
+    const due = series.filter((p) => p.expectedExact > 0);
+
+    expect(due.map((p) => p.date)).toEqual(["2026-06-07", "2026-06-14", "2026-06-21"]);
+    expect(due.every((p) => p.credited === 1)).toBe(true);
+    // Left out of the weekday chart on the days it was running, and only then.
+    expect(series.filter((p) => p.omitsSparse).map((p) => p.date)).toEqual(
+      Array.from({ length: 22 }, (_, i) => shiftDayKey("2026-06-01", i)),
+    );
+  });
+
+  it("says a sparse medication is left out even when no dose falls due in the window", async () => {
+    // A weekly injection over six days: nothing falls due, so no day's
+    // expectation shows it, and the weekday chart still leaves it out.
+    await seedInterval("168", []);
+
+    const series = await getDailyAdherenceSeries("u1", 6, TZ, range(FIRST, shiftDayKey(FIRST, 6)));
+
+    expect(series.every((p) => p.expectedExact === 0)).toBe(true);
+    expect(weekdayAdherenceOmits(series, "2026-08-21")).toBe(true);
+  });
+
   it("leaves today's dose out until the day is over", async () => {
-    // Weekly, taken this morning (Friday 21st), nothing before: the period
-    // that closed yesterday is a miss today and settled tomorrow.
+    // Weekly, taken this morning (Friday 21st), nothing before: the dose
+    // that fell due yesterday is a miss, and today's is not counted yet.
     await seedInterval("168", ["2026-08-21"]);
 
     const series = await getDailyAdherenceSeries("u1", 7, TZ, { asOf: NOW });

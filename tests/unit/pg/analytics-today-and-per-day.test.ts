@@ -276,9 +276,9 @@ describe("the daily series expects each dose on its own day", () => {
     await pgDb.seedDose({ medicationId: "daily", takenAt: nz("2026-08-05", "08:00") });
     await pgDb.seedDose({ medicationId: "legacy", takenAt: nz("2026-08-05", "08:00") });
 
-    // The 48h medication's periods close on the 4th, the 6th, ... : the 5th
-    // carries the daily tablet alone, and the 6th carries both, with the
-    // dose taken on the 5th credited to the period it fell in.
+    // The 48h medication's doses fall due on the 4th, the 6th, ... : the 5th
+    // carries the daily tablet alone, and the 6th carries both, met by the
+    // dose taken on the 5th.
     expect(await point("2026-08-05")).toMatchObject({
       expectedExact: 1,
       credited: 1,
@@ -515,10 +515,11 @@ describe("today on the daily series", () => {
 });
 
 describe("a sparse medication's dose does not pay for another's miss", () => {
-  it("scores injection day on the daily tablet alone", async () => {
-    // A daily tablet, missed, beside a weekly injection, taken. Pooled, the
-    // injection's whole dose against its seventh expected covered the tablet:
-    // 1 of 1.14, 88%, the same as a day with the tablet taken.
+  it("does not let the injection cover the tablet on the day it falls due", async () => {
+    // A daily tablet beside a weekly injection, over the week the injection
+    // falls due on the 11th. The injection was taken (on the 5th) and the
+    // tablet missed on the 11th: one of two that day. Credited whole against
+    // a seventh expected, the injection used to cover the tablet.
     await seedMed("tablet");
     await pgDb.seedSchedule({
       medicationId: "tablet",
@@ -527,15 +528,23 @@ describe("a sparse medication's dose does not pay for another's miss", () => {
     });
     await seedMed("weekly", { scheduleIntervalHours: "168" });
     await pgDb.seedDose({ medicationId: "weekly", takenAt: nz("2026-08-05", "08:00") });
-    await pgDb.seedDose({ medicationId: "tablet", takenAt: nz("2026-08-06", "08:00") });
+    for (let i = 0; i < 6; i++) {
+      await pgDb.seedDose({
+        medicationId: "tablet",
+        takenAt: nz(shiftDayKey("2026-08-05", i), "08:00"),
+      });
+    }
 
-    const series = await getDailyAdherenceSeries("u1", 14, TZ, range("2026-08-05", "2026-08-07"));
+    const series = await getDailyAdherenceSeries("u1", 14, TZ, range("2026-08-05", "2026-08-12"));
 
-    expect(series.map((p) => p.adherence)).toEqual([0, 100]);
-    expect(bucketTrend(series).points.map((p) => p.value)).toEqual([0, 100]);
-    // Two days in, the injection's period has not closed: it is in neither
-    // day's pair, so it cannot cover the tablet.
-    expect(series[0]).toMatchObject({ credited: 0, expectedExact: 1 });
+    expect(series.map((p) => p.adherence)).toEqual([100, 100, 100, 100, 100, 100, 50]);
+    expect(series[6]).toMatchObject({
+      expectedExact: 2,
+      credited: 1,
+      attributable: { credited: 0, expected: 1 },
+    });
+    // The day the injection was taken carries the tablet alone.
+    expect(series[0]).toMatchObject({ credited: 1, expectedExact: 1 });
   });
 
   it("scores a day on the sparse medication when it is the only one", async () => {

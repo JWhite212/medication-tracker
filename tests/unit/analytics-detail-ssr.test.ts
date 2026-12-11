@@ -261,7 +261,7 @@ describe("the analytics page with every detail section", () => {
   it("breaks the adherence line on the day nothing was scheduled", () => {
     const svg = cardOf(doc, "Adherence over time").querySelector("svg")!;
     expect(svg.getAttribute("aria-label")).toBe(
-      "Daily adherence from 1 Oct to 3 Oct: lowest 50%, highest 100%, over 2 days with a scheduled dose.",
+      "Daily adherence from 1 Oct to 3 Oct: lowest 50%, highest 100%, over 2 days with a dose due.",
     );
     // Two measured days either side of a gap: two dots, no line through 0.
     expect(svg.querySelectorAll("path[stroke-linecap='round'][stroke-width='5']")).toHaveLength(2);
@@ -641,7 +641,7 @@ describe("the adherence trend over a long range", () => {
     expect(textOf(card)).not.toContain("Each day's");
     const label = card.querySelector('svg[role="img"]')!.getAttribute("aria-label")!;
     expect(label).toMatch(/^Weekly adherence from /);
-    expect(label).toContain("lowest 0%, highest 100%, over 53 weeks with a scheduled dose.");
+    expect(label).toContain("lowest 0%, highest 100%, over 53 weeks with a dose due.");
     // 53 weekly points, not 365 daily ones: one "L" per point after the first.
     const line = card.querySelector('path[fill="none"]')!.getAttribute("d")!;
     expect(line.match(/L/g)).toHaveLength(52);
@@ -651,7 +651,7 @@ describe("the adherence trend over a long range", () => {
     const card = trendOf(longSeries.slice(0, 30));
     expect(textOf(card)).toContain("Each day's scheduled doses taken");
     expect(card.querySelector('svg[role="img"]')!.getAttribute("aria-label")).toMatch(
-      /^Daily adherence from .* over 30 days with a scheduled dose\.$/,
+      /^Daily adherence from .* over 30 days with a dose due\.$/,
     );
   });
 });

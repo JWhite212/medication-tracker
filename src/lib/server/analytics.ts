@@ -626,6 +626,12 @@ export type DailyAdherencePoint = {
   /** Doses expected that day across every medication, unrounded. */
   expectedExact: number;
   /**
+   * A medication on an interval longer than a day was running that day. It
+   * is in `expectedExact` only on the days a dose falls due, and never in
+   * `attributable`, so this is how the weekday chart knows it left one out.
+   */
+  omitsSparse: boolean;
+  /**
    * The same two sums over day-attributable medications only
    * (`isDayAttributable`), which is what a per-weekday figure may use.
    */
@@ -754,30 +760,30 @@ export async function getDailyAdherenceSeries(
     byMed.set(row.medicationId, row.count);
   }
 
-  // A medication on an interval longer than a day is scored by PERIOD, not
-  // by day (`creditSparseDays`): resolved here, over the whole series, before
-  // the walk below reads one day of it at a time. Today's doses are left out
-  // with today's expectation.
+  // A medication on an interval longer than a day is scored as a running
+  // balance, not day by day (`creditSparseDays`): resolved here, over the
+  // whole series, before the walk below reads one day of it at a time.
+  // Today's doses are left out with today's expectation, and the lifecycle
+  // gate is the walk's own, so nothing accrues before the medication started
+  // or after it stopped.
   const dayKeys = Array.from({ length: span }, (_, i) => shiftDayKey(fromKey, i));
   const dayStarts = dayKeys.map((key) => wallClockToInstant(key, "00:00", tz));
   const sparseByMed = new Map<string, SparseDayCredit[]>();
+  // Days on which such a medication was running, whether or not a dose fell
+  // due: the weekday chart leaves it out on all of them.
+  const sparseRunning = dayKeys.map(() => false);
   for (const m of expectedByMed) {
     if (m.attributable) continue;
-    sparseByMed.set(
-      m.id,
-      creditSparseDays(
-        dayKeys.map((key, i) => {
-          const finished = key < todayKey;
-          return {
-            expected:
-              finished && isActiveOn(dayStarts[i], m.startedAt, m.endsAt)
-                ? m.onDay(dayOfWeekForDayKey(key))
-                : 0,
-            taken: finished ? (countByDateAndMed.get(key)?.get(m.id) ?? 0) : 0,
-          };
-        }),
-      ),
-    );
+    const days = dayKeys.map((key, i) => {
+      const finished = key < todayKey;
+      const expected =
+        finished && isActiveOn(dayStarts[i], m.startedAt, m.endsAt)
+          ? m.onDay(dayOfWeekForDayKey(key))
+          : 0;
+      if (expected > 0) sparseRunning[i] = true;
+      return { expected, taken: finished ? (countByDateAndMed.get(key)?.get(m.id) ?? 0) : 0 };
+    });
+    sparseByMed.set(m.id, creditSparseDays(days));
   }
 
   // Walk day KEYS, not a fixed 86_400_000 step from a local midnight. A
@@ -830,6 +836,7 @@ export async function getDailyAdherenceSeries(
       expected: Math.round(expectedPerDay * 10) / 10,
       adherence,
       finished,
+      omitsSparse: sparseRunning[i],
       ...point,
     });
   }

@@ -13,7 +13,9 @@ export function seriesDay(
   date: string,
   expected: number,
   credited: number,
-  over: Partial<Pick<DailyAdherencePoint, "doseCount" | "attributable" | "finished">> = {},
+  over: Partial<
+    Pick<DailyAdherencePoint, "doseCount" | "attributable" | "finished" | "omitsSparse">
+  > = {},
 ): DailyAdherencePoint {
   const point = {
     credited,
@@ -26,6 +28,9 @@ export function seriesDay(
     date,
     doseCount: over.doseCount ?? credited,
     finished: over.finished ?? true,
+    // A day whose attributable pair is not the whole pair had a sparse
+    // medication in it; one running with no dose due is said outright.
+    omitsSparse: over.omitsSparse ?? (over.attributable?.expected ?? expected) !== expected,
     expected: Math.round(expected * 10) / 10,
     adherence:
       scored.expected > 0

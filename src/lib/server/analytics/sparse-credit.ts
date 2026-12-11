@@ -9,60 +9,54 @@
  * turn (3 or 4 doses against 3.5 expected), the short last week of a weekly
  * one read 0%, and every day between doses drew 0% on the daily chart.
  *
- * So it is scored by PERIOD. The daily fractions accrue until they reach a
- * whole dose; the day they do closes a period that expects that many doses
- * (`expected` on that day, 0 on every other), and the doses taken anywhere in
- * the period are credited against it, capped at what it expected. A day or a
- * week then reads these pairs like any other medication's.
+ * So it is scored as a RUNNING BALANCE. The daily fractions accrue, and each
+ * day they reach a whole dose that day falls due for it (`expected` on that
+ * day, 0 on every other). Doses taken go into a balance as they are taken; a
+ * due day is credited from the balance, capped at what it expected, and what
+ * is left carries forward. A day or a week then reads these pairs like any
+ * other medication's.
  *
- * A period boundary is where the series happens to start counting, not where
- * the patient's own rhythm falls, so a dose a day early or late lands in the
- * neighbouring period. A dose a period could not use therefore settles a
- * shortfall in the period before it, else the one after it, once. The cost is
- * stated: two doses close together hide one miss beside them.
+ * Taken on time, at ANY interval and from any starting hour, every due day is
+ * met: a stretch long enough to accrue `n` doses always holds at least `n` of
+ * them. A missed dose leaves the next due day short and is seen there, within
+ * one interval of when it happened, and nothing after it is disturbed.
  *
- * The trailing days that have not yet accrued a whole dose expect nothing,
- * so they are a gap, never 0%; their doses can still settle the period before.
+ * Two rules it does NOT have, each tried and wrong. A dose taken AFTER a due
+ * day never settles it: read back, one real miss borrowed from the due day
+ * after it, which borrowed from the next, and surfaced on the last day of the
+ * chart. And the balance is not confined to a "period" between due days:
+ * confined, a perfectly taken 30h medication read 75%, because its doses fall
+ * two to a period and then none.
+ *
+ * The cost is stated. What carries forward is capped at one day's worth
+ * (`carryLimit`), so a stockpile of extra doses cannot pay for misses for
+ * ever, but ONE extra dose does hide one later miss: the count of doses taken
+ * then equals the count expected, which is also what the headline reports. A
+ * dose taken late is a miss on the day it fell due and a carried dose after.
+ *
+ * The trailing days that have not yet accrued a whole dose expect nothing, so
+ * they are a gap, never 0%.
  */
 export type SparseDay = { expected: number; taken: number };
 export type SparseDayCredit = { expected: number; credited: number };
 
-/** Seven sevenths must close a week: float sums of 1/7 land just under 1. */
+/** Seven sevenths must fall due on day seven: float sums of 1/7 land just under 1. */
 const EPSILON = 1e-9;
 
 export function creditSparseDays(days: readonly SparseDay[]): SparseDayCredit[] {
-  type Period = { closesOn: number | null; expected: number; taken: number };
-  const periods: Period[] = [];
+  // The most that may wait in the balance: the doses of one day at this
+  // medication's fastest rate, and never less than one, which is the dose
+  // already taken for the due day ahead.
+  const carryLimit = Math.max(1, ...days.map((day) => Math.ceil(day.expected - EPSILON)));
   let accrued = 0;
-  let taken = 0;
-  days.forEach((day, i) => {
+  let balance = 0;
+  return days.map((day) => {
     accrued += day.expected;
-    taken += day.taken;
-    const whole = Math.floor(accrued + EPSILON);
-    if (whole >= 1) {
-      periods.push({ closesOn: i, expected: whole, taken });
-      accrued = Math.max(0, accrued - whole);
-      taken = 0;
-    }
+    balance += day.taken;
+    const due = Math.floor(accrued + EPSILON);
+    const credited = Math.min(due, balance);
+    if (due >= 1) accrued = Math.max(0, accrued - due);
+    balance = Math.min(balance - credited, carryLimit);
+    return { expected: due, credited };
   });
-  periods.push({ closesOn: null, expected: 0, taken });
-
-  const credited = periods.map((p) => Math.min(p.expected, p.taken));
-  const spare = periods.map((p, i) => p.taken - credited[i]);
-  periods.forEach((p, i) => {
-    for (const neighbour of [i - 1, i + 1]) {
-      if (neighbour < 0 || neighbour >= periods.length) continue;
-      const use = Math.min(p.expected - credited[i], spare[neighbour]);
-      if (use > 0) {
-        credited[i] += use;
-        spare[neighbour] -= use;
-      }
-    }
-  });
-
-  const out: SparseDayCredit[] = days.map(() => ({ expected: 0, credited: 0 }));
-  periods.forEach((p, i) => {
-    if (p.closesOn !== null) out[p.closesOn] = { expected: p.expected, credited: credited[i] };
-  });
-  return out;
 }

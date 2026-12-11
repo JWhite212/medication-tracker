@@ -4,6 +4,8 @@ import {
   dayKeyLabel,
   dayRangeLabel,
   gridLevel,
+  needsYear,
+  unscoredNote,
   offsetPhrase,
   plural,
   signed,
@@ -19,6 +21,34 @@ describe("analytics wording", () => {
   it("names a run by both ends, or once when it is a single day", () => {
     expect(dayRangeLabel("2026-10-05", "2026-10-07", "DD/MM/YYYY")).toBe("5 Oct – 7 Oct");
     expect(dayRangeLabel("2026-10-05", "2026-10-05", "DD/MM/YYYY")).toBe("5 Oct");
+  });
+
+  it("gives a run its years when it crosses one or is not in this one", () => {
+    // On the 1y preset "28 Dec – 3 Jan" did not say which.
+    const run = (today?: string) => dayRangeLabel("2025-12-28", "2026-01-03", "DD/MM/YYYY", today);
+    expect(run()).toBe("28 Dec 2025 – 3 Jan 2026");
+    expect(run("2026-06-01")).toBe("28 Dec 2025 – 3 Jan 2026");
+    // Inside one year: bare when that year is this one, dated when it is not.
+    const within = (today?: string) =>
+      dayRangeLabel("2026-10-05", "2026-10-07", "DD/MM/YYYY", today);
+    expect(within("2026-12-01")).toBe("5 Oct – 7 Oct");
+    expect(within("2027-01-02")).toBe("5 Oct 2026 – 7 Oct 2026");
+    expect(dayRangeLabel("2026-10-05", "2026-10-05", "DD/MM/YYYY", "2027-01-02")).toBe(
+      "5 Oct 2026",
+    );
+  });
+
+  it("needs a year only when the dates and today are not all in one", () => {
+    expect(needsYear(["2026-01-01", "2026-12-31"])).toBe(false);
+    expect(needsYear(["2025-12-31", "2026-01-01"])).toBe(true);
+    expect(needsYear(["2026-03-01"], "2026-12-31")).toBe(false);
+    expect(needsYear(["2026-03-01"], "2027-01-01")).toBe(true);
+    expect(needsYear([])).toBe(false);
+  });
+
+  it("names doses not scored yet, and says nothing when there are none", () => {
+    expect(unscoredNote(2)).toBe(" · 2 more, counted once the day is over");
+    expect([0, -1].map(unscoredNote)).toEqual(["", ""]);
   });
 
   it("signs a change with a real minus", () => {

@@ -90,9 +90,9 @@ export type TrendPlan = { size: 1 | 7; points: TrendPoint[] };
  */
 /**
  * A day's unrounded credit, as `getDailyAdherenceSeries` emits it. A
- * medication on an interval longer than a day arrives already scored by
- * period (`analytics/sparse-credit.ts`): whole doses expected on the day its
- * period closes, never credited beyond them. So a day and a week read the
+ * medication on an interval longer than a day arrives already scored as a
+ * running balance (`analytics/sparse-credit.ts`): whole doses expected on the
+ * day they fall due, never credited beyond them. So a day and a week read the
  * same pair, and no surplus is left in it to pay for another medication's
  * miss, which is what a separate per-day rule used to guard against.
  */

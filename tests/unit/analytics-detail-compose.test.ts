@@ -226,6 +226,20 @@ describe("the detail payload", () => {
     ).toBe(false);
   });
 
+  it("carries the scored dose count beside the factual one", () => {
+    // Seven taken, one of them today: the detail row prints six against
+    // what the finished days expected.
+    const row = stat({
+      expectedTotal: 7,
+      takenEvents: 7,
+      scoredTakenEvents: 6,
+      takenQuantity: 7,
+      adherence: 85.7,
+    });
+    const [med] = compose({ medStats: [row], allMedStats: [row] }).detail.medications;
+    expect(med).toMatchObject({ takenEvents: 7, scoredTakenEvents: 6 });
+  });
+
   it("gives no weekly rate for a window shorter than a week", () => {
     const page = compose({
       dailyAdherence: [seriesDay("2026-06-01", 0, 0, { doseCount: 1 })],

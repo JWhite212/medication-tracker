@@ -52,7 +52,9 @@ describe("the per-medication adherence card", () => {
     expect(out).toContain("\u2014");
     expect(out).not.toContain("0%");
     expect(out).not.toContain("\u2193");
-    expect(out).toContain("Nothing scheduled yet in this period · 2 doses taken");
+    // Not "nothing scheduled yet": the same line is a medication that
+    // stopped before the period.
+    expect(out).toContain("No doses expected in the days counted · 2 doses taken");
     expect(out).not.toContain("/ 0");
   });
 

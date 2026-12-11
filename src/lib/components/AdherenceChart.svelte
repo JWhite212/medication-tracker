@@ -1,6 +1,6 @@
 <script lang="ts">
   import { toneClass } from "$lib/utils/status-tone";
-  import { plural } from "$lib/utils/analytics-format";
+  import { NOTHING_EXPECTED, plural, unscoredNote } from "$lib/utils/analytics-format";
 
   // The percentage is scored on finished days only (`getPerMedicationStats`:
   // `scoredTakenEvents` over `expectedTotal`), so the fraction under it is
@@ -67,13 +67,11 @@
       </div>
       <p class="text-text-muted text-xs">
         {#if measured}
-          {scored} / {stat.expectedTotal} doses{unscored > 0
-            ? ` · ${unscored} more, counted once the day is over`
-            : ""}
+          {scored} / {stat.expectedTotal} doses{unscoredNote(unscored)}
         {:else}
-          Nothing scheduled yet in this period{stat.doseCount > 0
-            ? ` · ${plural(stat.doseCount, "dose")} taken`
-            : ""}
+          <!-- Not "nothing scheduled yet": this is also a medication that
+               stopped before the period, for which nothing ever will be. -->
+          {NOTHING_EXPECTED}{stat.doseCount > 0 ? ` · ${plural(stat.doseCount, "dose")} taken` : ""}
         {/if}
       </p>
     </div>

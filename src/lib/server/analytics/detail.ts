@@ -392,6 +392,8 @@ export type MedicationStatRow = {
   takenEvents: number;
   takenQuantity: number;
   skippedEvents: number;
+  /** Doses inside the days `expectedTotal` charges. Absent: `takenEvents`. */
+  scoredTakenEvents?: number;
   expectedTotal: number;
   adherence: number;
 };
@@ -405,6 +407,8 @@ export type MedicationDetail = {
   takenEvents: number;
   takenQuantity: number;
   skippedEvents: number;
+  /** The taken doses `adherence` is scored on: those before today. */
+  scoredTakenEvents: number;
   /** `null` for an as-needed medication: nothing was expected of it. */
   expectedTotal: number | null;
   missedEvents: number | null;
@@ -474,6 +478,7 @@ export function medicationDetails(input: {
         takenEvents: s.takenEvents,
         takenQuantity: s.takenQuantity,
         skippedEvents: s.skippedEvents,
+        scoredTakenEvents: s.scoredTakenEvents ?? s.takenEvents,
         expectedTotal: scheduled ? s.expectedTotal : null,
         missedEvents: scheduled ? missedFor(s) : null,
         adherence: scheduled && s.expectedTotal > 0 ? s.adherence : null,

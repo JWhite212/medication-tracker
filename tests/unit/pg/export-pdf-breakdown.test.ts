@@ -134,7 +134,7 @@ describe("the clinician PDF's adherence summary", () => {
     expect(summaryBlock()).toContain("Taken events: 3");
     expect(summaryBlock()).toContain("Expected events: 0");
     expect(summaryBlock()).toContain(
-      "Adherence: not applicable (no scheduled doses in this period)",
+      "Adherence: not applicable (no doses expected in the days counted)",
     );
     expect(summaryBlock().some((l) => /Adherence: \d/.test(l))).toBe(false);
   });
@@ -154,7 +154,7 @@ describe("the clinician PDF's adherence summary", () => {
 
     expect(summaryBlock()).toContain("Expected events: 0");
     expect(summaryBlock()).toContain(
-      "Adherence: not applicable (no scheduled doses in this period)",
+      "Adherence: not applicable (no doses expected in the days counted)",
     );
   });
 

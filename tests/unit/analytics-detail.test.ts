@@ -133,12 +133,13 @@ describe("adherenceByWeekday", () => {
   });
 
   it("reads only the day-attributable pair, so a weekly dose blames no weekday", () => {
-    // A daily medication taken every day, beside a weekly one (a seventh of a
-    // dose expected each day) taken on the Monday. Every weekday is 100%:
-    // over the whole pair Tuesday would be 1 of 1.14.
+    // A daily medication taken every day, beside a weekly one that falls
+    // due on the seventh day and was missed. Every weekday is 100%: over the
+    // whole pair that Sunday would be 1 of 2, for a dose with no weekday.
     const series = Array.from({ length: 7 }, (_, i) =>
-      seriesDay(shiftDayKey("2026-06-01", i), 1 + 1 / 7, i === 0 ? 2 : 1, {
+      seriesDay(shiftDayKey("2026-06-01", i), i === 6 ? 2 : 1, 1, {
         attributable: { credited: 1, expected: 1 },
+        omitsSparse: true,
       }),
     );
     const byDay = adherenceByWeekday(series, LATER);
@@ -147,23 +148,23 @@ describe("adherenceByWeekday", () => {
   });
 
   it("caps a weekday at 100", () => {
-    // A dose every 48 hours on its dose day: one credited over a half
-    // expected.
-    const series = [seriesDay("2026-06-01", 0.5, 1)];
+    // Credit never runs past expectation in the series; if it ever did, a
+    // weekday must still not read above 100.
+    const series = [seriesDay("2026-06-01", 1, 2)];
     expect(adherenceByWeekday(series, LATER)[1].adherence).toBe(100);
   });
 });
 
 describe("weekdayAdherenceOmits", () => {
-  const omitted = seriesDay("2026-06-01", 1 + 1 / 7, 1, {
-    attributable: { credited: 1, expected: 1 },
-  });
+  // A weekly medication running beside a daily one, on a day no weekly dose
+  // falls due: the day's two pairs are identical, and it is still left out.
+  const omitted = seriesDay("2026-06-01", 1, 1, { omitsSparse: true });
 
   it("is false when every medication is on the weekday chart", () => {
     expect(weekdayAdherenceOmits([seriesDay("2026-06-01", 2, 1)], "2026-06-02")).toBe(false);
   });
 
-  it("is true when a finished day expected more than its attributable medications did", () => {
+  it("is true when a sparse medication was running on a finished day, due or not", () => {
     expect(weekdayAdherenceOmits([omitted], "2026-06-02")).toBe(true);
   });
 

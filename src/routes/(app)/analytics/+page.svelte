@@ -22,7 +22,7 @@
   import { goto } from "$app/navigation";
   import { toneClass, toneOf } from "$lib/utils/status-tone";
   import { SEVERITY } from "$lib/utils/side-effect-severity";
-  import { dayKeyLabel, plural } from "$lib/utils/analytics-format";
+  import { NOTHING_EXPECTED, dayKeyLabel, needsYear, plural } from "$lib/utils/analytics-format";
   import { bucketTrend, trendIsDrawn } from "$lib/utils/trend-chart";
   import { ANALYTICS_SECTIONS, type AnalyticsSectionId } from "$lib/utils/analytics-sections";
   import { formatUserDate, type DateFormat, type TimeFormat } from "$lib/utils/time";
@@ -58,6 +58,13 @@
   // the heatmap spans it, and no preset Toggle claims to be selected. `range`
   // is null (or absent, on a payload from before it existed) under a preset.
   const range = $derived(data.range ?? null);
+
+  // Only days that were scored: finished, and expecting something. A day
+  // that expected nothing carries `adherence: 0`, so plotted it drew every
+  // weekend of a weekdays-only medication as a fall to 0%.
+  const adherenceSpark = $derived(
+    data.dailyAdherence.filter((d) => d.finished && d.expectedExact > 0).map((d) => d.adherence),
+  );
 
   // `fromKey`/`toKey` are civil-date KEYS; formatting their UTC midnight in
   // "UTC" renders that same date, through the user's date-format preference.
@@ -114,6 +121,10 @@
     })),
   );
   const effectBuckets = $derived(detail.sideEffects.buckets);
+  // The same rule as the trend chart above it: the year only when the axis
+  // runs across two. On the 1y preset it read "11 Dec" at both ends.
+  const effectYears = $derived(needsYear(effectBuckets.map((b) => b.start)));
+  const effectLabel = (key: string) => dayKeyLabel(key, dateFormat, { year: effectYears });
   const maxEffectBucket = $derived(Math.max(...effectBuckets.map((b) => b.total), 1));
 
   // Which jump links to offer. Each condition is the one its section renders
@@ -223,11 +234,13 @@
         {/if}
       </div>
       {#if !detail.adherenceApplies}
-        <p class="text-text-muted mt-2 text-xs">No scheduled doses in this period</p>
-      {:else if data.dailyAdherence.filter((d) => d.finished).length > 1}
+        <!-- Not "no scheduled doses": a range of just today has them, and
+             has counted none yet. -->
+        <p class="text-text-muted mt-2 text-xs">{NOTHING_EXPECTED}</p>
+      {:else if adherenceSpark.length > 1}
         <div class="{NEUTRAL_TEXT} mt-2">
           <Sparkline
-            values={data.dailyAdherence.filter((d) => d.finished).map((d) => d.adherence)}
+            values={adherenceSpark}
             color="currentColor"
             height={28}
             ariaLabel="Daily adherence over period"
@@ -315,6 +328,7 @@
       weekdayAdherenceOmits={detail.weekdayAdherenceOmits}
       skipsByWeekday={detail.skipsByWeekday}
       {dateFormat}
+      todayKey={detail.todayKey}
     />
   {/if}
 
@@ -464,28 +478,33 @@
             <div class="flex h-full flex-1 flex-col justify-end">
               <div
                 role="img"
-                aria-label="{detail.bucketDays === 7 ? 'Week of ' : ''}{dayKeyLabel(
+                aria-label="{detail.bucketDays === 7 ? 'Week of ' : ''}{effectLabel(
                   bucket.start,
-                  dateFormat,
                 )}: {plural(bucket.total, 'side effect')}{bucket.severe > 0
                   ? `, ${bucket.severe} severe`
                   : ''}"
                 class="w-full rounded-t {toneClass('neutral', 'bar')}"
                 style="height: {(bucket.total / maxEffectBucket) * 100}%"
-                title="{dayKeyLabel(bucket.start, dateFormat)}: {bucket.total}"
+                title="{effectLabel(bucket.start)}: {bucket.total}"
               ></div>
             </div>
           {/each}
         </div>
         <div class="text-text-muted mt-1 flex justify-between text-[10px]" aria-hidden="true">
-          <span>{dayKeyLabel(effectBuckets[0].start, dateFormat)}</span>
-          <span>{dayKeyLabel(effectBuckets[effectBuckets.length - 1].start, dateFormat)}</span>
+          <span>{effectLabel(effectBuckets[0].start)}</span>
+          <span>{effectLabel(effectBuckets[effectBuckets.length - 1].start)}</span>
         </div>
       {/if}
     </GlassCard>
   {/if}
 
-  <StockCard id="stock" stock={detail.stock} timezone={data.user.timezone} {dateFormat} />
+  <StockCard
+    id="stock"
+    stock={detail.stock}
+    timezone={data.user.timezone}
+    {dateFormat}
+    todayKey={detail.todayKey}
+  />
 
   <ActivityTimeline
     id="recent"

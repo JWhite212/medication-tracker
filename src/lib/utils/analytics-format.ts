@@ -20,10 +20,43 @@ export function dayKeyLabel(
   return formatUserDate(new Date(Date.UTC(y, m - 1, d)), "UTC", dateFormat, options);
 }
 
-/** "12 – 18 Oct", or the one date when a run is a single day. */
-export function dayRangeLabel(fromKey: string, toKey: string, dateFormat: DateFormat): string {
-  const from = dayKeyLabel(fromKey, dateFormat);
-  return fromKey === toKey ? from : `${from} – ${dayKeyLabel(toKey, dateFormat)}`;
+/**
+ * "12 – 18 Oct", or the one date when a run is a single day. With `todayKey`,
+ * both dates carry their year whenever either falls outside today's: a run
+ * on the 1y preset read "28 Dec – 3 Jan" with nothing to say which.
+ */
+export function dayRangeLabel(
+  fromKey: string,
+  toKey: string,
+  dateFormat: DateFormat,
+  todayKey?: string,
+): string {
+  const options = { year: needsYear([fromKey, toKey], todayKey) };
+  const from = dayKeyLabel(fromKey, dateFormat, options);
+  return fromKey === toKey ? from : `${from} – ${dayKeyLabel(toKey, dateFormat, options)}`;
+}
+
+/**
+ * Whether dates need their year to be unambiguous: when they do not all fall
+ * in one calendar year, or (given `todayKey`) that year is not this one.
+ * Keys are civil-date KEYS, so the year is their first four characters.
+ */
+export function needsYear(keys: readonly string[], todayKey?: string): boolean {
+  const years = new Set(keys.map((key) => key.slice(0, 4)));
+  if (todayKey) years.add(todayKey.slice(0, 4));
+  return years.size > 1;
+}
+
+/** No doses were expected in the days a figure covers, so it has no percentage. */
+export const NOTHING_EXPECTED = "No doses expected in the days counted";
+
+/**
+ * Doses taken that the percentage beside them does not score yet. Nearly
+ * always today's, but a dose may be timed a few minutes ahead, which near
+ * midnight is tomorrow: the wording says when they count, not which day.
+ */
+export function unscoredNote(count: number): string {
+  return count > 0 ? ` · ${count} more, counted once the day is over` : "";
 }
 
 export function plural(count: number, noun: string): string {

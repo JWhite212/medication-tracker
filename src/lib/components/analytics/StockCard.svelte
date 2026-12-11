@@ -1,9 +1,9 @@
 <script lang="ts">
   import GlassCard from "$components/ui/GlassCard.svelte";
   import Sparkline from "$components/Sparkline.svelte";
-  import { plural, signed } from "$lib/utils/analytics-format";
+  import { needsYear, plural, signed } from "$lib/utils/analytics-format";
   import { toneClass } from "$lib/utils/status-tone";
-  import { formatUserDate, type DateFormat } from "$lib/utils/time";
+  import { formatUserDate, isoDayKey, type DateFormat } from "$lib/utils/time";
 
   type Entry = {
     medicationId: string;
@@ -23,7 +23,15 @@
     stock,
     timezone,
     dateFormat,
-  }: { id: string; stock: Entry[]; timezone: string; dateFormat: DateFormat } = $props();
+    todayKey,
+  }: {
+    id: string;
+    stock: Entry[];
+    timezone: string;
+    dateFormat: DateFormat;
+    /** The account's civil day right now: a refill in another year shows it. */
+    todayKey?: string;
+  } = $props();
 
   // What the ledger recorded, as a sentence. Each part appears only when it
   // happened. The fallback says "net" because a dose logged and then deleted
@@ -32,7 +40,9 @@
     const parts: string[] = [];
     if (entry.refills > 0) {
       const when = entry.lastRefillAt
-        ? `, last on ${formatUserDate(entry.lastRefillAt, timezone, dateFormat, { year: false })}`
+        ? `, last on ${formatUserDate(entry.lastRefillAt, timezone, dateFormat, {
+            year: needsYear([isoDayKey(entry.lastRefillAt, timezone)], todayKey),
+          })}`
         : "";
       parts.push(`${plural(entry.refills, "refill")} (${signed(entry.refillUnits)})${when}`);
     }

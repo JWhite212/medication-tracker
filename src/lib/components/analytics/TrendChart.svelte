@@ -48,7 +48,7 @@
       ? ""
       : `${weekly ? "Weekly" : "Daily"} adherence from ${label(first)} to ${label(last)}: ` +
           `lowest ${Math.min(...measured)}%, highest ${Math.max(...measured)}%, ` +
-          `over ${plural(measured.length, weekly ? "week" : "day")} with a scheduled dose.`,
+          `over ${plural(measured.length, weekly ? "week" : "day")} with a dose due.`,
   );
 </script>
 
@@ -58,10 +58,10 @@
     <p class="text-text-muted mb-4 text-xs">
       {#if weekly}
         Each week's scheduled doses taken, in weeks counted from the first day shown. The line
-        breaks on weeks with nothing scheduled. Today is left out until it is over.
+        breaks on weeks with no dose due. Today is left out until it is over.
       {:else}
-        Each day's scheduled doses taken. The line breaks on days with nothing scheduled, and today
-        is left out until it is over.
+        Each day's scheduled doses taken. A medication taken every few days counts on the day a dose
+        falls due. The line breaks on days with no dose due, and today is left out until it is over.
       {/if}
     </p>
     <div class="flex gap-2">

@@ -2,7 +2,7 @@
   import GlassCard from "$components/ui/GlassCard.svelte";
   import Sparkline from "$components/Sparkline.svelte";
   import { FOCUS_RING } from "$components/ui/Button.svelte";
-  import { offsetPhrase, plural } from "$lib/utils/analytics-format";
+  import { offsetPhrase, plural, unscoredNote } from "$lib/utils/analytics-format";
   import { toneClass } from "$lib/utils/status-tone";
   import {
     formatDuration,
@@ -22,6 +22,8 @@
     takenEvents: number;
     takenQuantity: number;
     skippedEvents: number;
+    /** The taken doses `adherence` is scored on. Absent: `takenEvents`. */
+    scoredTakenEvents?: number;
     expectedTotal: number | null;
     missedEvents: number | null;
     adherence: number | null;
@@ -70,13 +72,16 @@
       },
     ];
     if (m.adherence !== null && m.expectedTotal !== null) {
+      const scored = m.scoredTakenEvents ?? m.takenEvents;
       facts.push({
         label: "Adherence",
         value: `${m.adherence}%`,
-        // Two counts side by side, not "8 of 7": taken includes today's
-        // doses and scheduled covers whole days only, so taken is not a
-        // subset of it.
-        note: `${m.takenEvents} taken · ${m.expectedTotal} scheduled`,
+        // The pair the percentage is scored on: doses before today over what
+        // those days expected. It printed every dose taken, today's
+        // included, so "85.7% · 7 taken · 7 scheduled" sat beside "Missed 1".
+        // Two counts side by side, not "8 of 7": extra doses are not a
+        // subset of what was scheduled.
+        note: `${scored} taken · ${m.expectedTotal} scheduled${unscoredNote(m.takenEvents - scored)}`,
       });
     }
     if (m.missedEvents !== null) facts.push({ label: "Missed", value: String(m.missedEvents) });

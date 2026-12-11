@@ -12,7 +12,9 @@ import {
   calculateTrend,
   buildInsights,
   expectedOnDayFor,
+  expectedOnWeekdaysFor,
   expectedPerDayFor,
+  expectedUniformPerDayFor,
   expectedPerDayForSchedules,
   isDayAttributable,
   resolveMedicationFilter,
@@ -479,8 +481,50 @@ describe("expectedOnDayFor", () => {
   it("counts a weekday-restricted dose on its weekdays and nowhere else", () => {
     expect(expectedOnDayFor([mondaysAndFridays], "scheduled", null, MONDAY)).toBe(1);
     expect(expectedOnDayFor([mondaysAndFridays], "scheduled", null, TUESDAY)).toBe(0);
-    // The average rate still spreads it: the headline denominator is unmoved.
+    // The average rate still spreads it; no window total is built from it.
     expect(expectedPerDayFor([mondaysAndFridays], "scheduled", null)).toBeCloseTo(2 / 7, 10);
+  });
+
+  it("splits into a uniform part and a named-weekday part that always sum to it", () => {
+    // The headline denominator charges the two halves separately: the
+    // uniform part as a rate, the named weekdays as a count of days.
+    const cases: [MedicationSchedule[] | undefined, string, string | null][] = [
+      [[mondaysAndFridays], "scheduled", null],
+      [
+        [
+          mondaysAndFridays,
+          schedule({ scheduleKind: "fixed_time", timeOfDay: "08:00", daysOfWeek: null }),
+          schedule({ scheduleKind: "interval", intervalHours: "8" }),
+          schedule({ scheduleKind: "prn" }),
+        ],
+        "scheduled",
+        null,
+      ],
+      [[], "scheduled", "12"],
+      [undefined, "as_needed", "12"],
+    ];
+    for (const [rows, type, legacy] of cases) {
+      for (let dow = 0; dow < 7; dow++) {
+        expect(
+          expectedUniformPerDayFor(rows, type, legacy) + expectedOnWeekdaysFor(rows, dow),
+        ).toBeCloseTo(expectedOnDayFor(rows, type, legacy, dow), 10);
+      }
+    }
+    expect(expectedUniformPerDayFor([mondaysAndFridays], "scheduled", null)).toBe(0);
+    expect(expectedOnWeekdaysFor([mondaysAndFridays], MONDAY)).toBe(1);
+    // All seven days listed is every day: uniform, like null, so the two
+    // spellings of one schedule cannot be charged differently.
+    const allSeven = schedule({
+      scheduleKind: "fixed_time",
+      timeOfDay: "09:00",
+      daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+    });
+    expect(expectedUniformPerDayFor([allSeven], "scheduled", null)).toBe(1);
+    expect(expectedOnWeekdaysFor([allSeven], MONDAY)).toBe(0);
+    expect(expectedOnDayFor([allSeven], "scheduled", null, MONDAY)).toBe(1);
+    // A row with no time of day is not a dose, named weekday or not.
+    const timeless = schedule({ scheduleKind: "fixed_time", timeOfDay: null, daysOfWeek: [1] });
+    expect(expectedOnWeekdaysFor([timeless], MONDAY)).toBe(0);
   });
 
   it("counts an unrestricted fixed-time dose every day, null or empty days alike", () => {

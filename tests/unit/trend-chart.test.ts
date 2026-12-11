@@ -3,7 +3,6 @@ import {
   bucketTrend,
   buildTrendChartShape,
   DAILY_TREND_LIMIT,
-  dayScore,
   measuredTrendValues,
   trendIsDrawn,
   trendSpansYears,
@@ -120,33 +119,28 @@ describe("bucketTrend", () => {
     expect(plan.points.map((p) => p.value)).toEqual([100]);
   });
 
-  it("scores a single day on its day-attributable medications when it has any", () => {
-    // A missed daily tablet (0 of 1) beside a weekly injection taken (1 of a
-    // seventh): pooled, the day read 88%.
+  it("scores a single day on the full pair, as it does a week", () => {
+    // A sparse medication arrives scored as a running balance (whole doses
+    // on the day they fall due), so nothing in the pair can pay for another
+    // medication's miss and a day needs no rule of its own. Here a missed
+    // daily tablet beside an injection whose period closed, taken.
     const day = {
       date: key(0),
       credited: 1,
-      expectedExact: 1 + 1 / 7,
+      expectedExact: 2,
       attributable: { credited: 0, expected: 1 },
     };
-    expect(dayScore(day)).toEqual({ credited: 0, expected: 1 });
-    expect(bucketTrend([day]).points[0].value).toBe(0);
-    // Nothing attributable that day: the full pair is all there is.
-    expect(dayScore({ ...day, attributable: { credited: 0, expected: 0 } })).toEqual({
-      credited: 1,
-      expected: 1 + 1 / 7,
-    });
-    expect(dayScore({ credited: 1, expectedExact: 2 })).toEqual({ credited: 1, expected: 2 });
+    expect(bucketTrend([day]).points[0].value).toBe(50);
   });
 
   it("sums everything once days are pooled into weeks", () => {
-    // Over a week the sparse medication's sevenths add up to its one dose,
-    // so the week is scored on the full pair: 6 tablets + 1 injection of 8.
+    // A daily tablet, missed on the first day, and a weekly injection that
+    // falls due on the seventh and was taken: 6 tablets + 1 injection of 8.
     const week = Array.from({ length: DAILY_TREND_LIMIT + 1 }, (_, i) => ({
       date: key(i),
-      credited: i === 0 ? 1 : i < 7 ? 1 : 0,
-      expectedExact: i < 7 ? 1 + 1 / 7 : 0,
-      attributable: { credited: i === 0 ? 0 : i < 7 ? 1 : 0, expected: i < 7 ? 1 : 0 },
+      credited: i === 0 || i > 6 ? 0 : i === 6 ? 2 : 1,
+      expectedExact: i > 6 ? 0 : i === 6 ? 2 : 1,
+      attributable: { credited: i === 0 || i > 6 ? 0 : 1, expected: i < 7 ? 1 : 0 },
     }));
     expect(bucketTrend(week).points[0].value).toBe(88);
   });

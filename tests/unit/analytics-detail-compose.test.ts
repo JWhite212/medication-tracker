@@ -217,13 +217,25 @@ describe("the detail payload", () => {
   });
 
   it("says when a medication was left out of the weekday figures", () => {
-    const withWeekly = [
-      seriesDay("2026-06-01", 1 + 1 / 7, 1, { attributable: { credited: 1, expected: 1 } }),
-    ];
+    const withWeekly = [seriesDay("2026-06-01", 1, 1, { omitsSparse: true })];
     expect(compose({ dailyAdherence: withWeekly }).detail.weekdayAdherenceOmits).toBe(true);
     expect(
       compose({ dailyAdherence: [seriesDay("2026-06-01", 1, 1)] }).detail.weekdayAdherenceOmits,
     ).toBe(false);
+  });
+
+  it("carries the scored dose count beside the factual one", () => {
+    // Seven taken, one of them today: the detail row prints six against
+    // what the finished days expected.
+    const row = stat({
+      expectedTotal: 7,
+      takenEvents: 7,
+      scoredTakenEvents: 6,
+      takenQuantity: 7,
+      adherence: 85.7,
+    });
+    const [med] = compose({ medStats: [row], allMedStats: [row] }).detail.medications;
+    expect(med).toMatchObject({ takenEvents: 7, scoredTakenEvents: 6 });
   });
 
   it("gives no weekly rate for a window shorter than a week", () => {

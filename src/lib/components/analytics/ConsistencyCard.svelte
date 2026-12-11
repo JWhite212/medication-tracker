@@ -13,6 +13,7 @@
     weekdayAdherenceOmits = false,
     skipsByWeekday,
     dateFormat,
+    todayKey,
   }: {
     id: string;
     streak: number;
@@ -22,6 +23,8 @@
     weekdayAdherenceOmits?: boolean;
     skipsByWeekday: number[];
     dateFormat: DateFormat;
+    /** The account's civil day right now: dates outside its year show theirs. */
+    todayKey?: string;
   } = $props();
 
   const hasWeekdays = $derived(weekdayAdherence.some((d) => d.adherence !== null));
@@ -35,7 +38,7 @@
       label: "Longest run",
       value: runs.longestStreak ? plural(runs.longestStreak.days, "day") : "—",
       note: runs.longestStreak
-        ? dayRangeLabel(runs.longestStreak.fromKey, runs.longestStreak.toKey, dateFormat)
+        ? dayRangeLabel(runs.longestStreak.fromKey, runs.longestStreak.toKey, dateFormat, todayKey)
         : "No doses in this period",
     },
     {
@@ -47,7 +50,7 @@
       label: "Longest break",
       value: runs.longestBreak ? plural(runs.longestBreak.days, "day") : "None",
       note: runs.longestBreak
-        ? dayRangeLabel(runs.longestBreak.fromKey, runs.longestBreak.toKey, dateFormat)
+        ? dayRangeLabel(runs.longestBreak.fromKey, runs.longestBreak.toKey, dateFormat, todayKey)
         : "No dose-free days between doses",
     },
   ]);

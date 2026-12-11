@@ -106,6 +106,7 @@ const fullDetail: Detail = {
       isArchived: false,
       kind: "scheduled",
       takenEvents: 10,
+      scoredTakenEvents: 10,
       takenQuantity: 10,
       skippedEvents: 1,
       expectedTotal: 12,
@@ -127,6 +128,7 @@ const fullDetail: Detail = {
       isArchived: true,
       kind: "as-needed",
       takenEvents: 2,
+      scoredTakenEvents: 2,
       takenQuantity: 4,
       skippedEvents: 0,
       expectedTotal: null,
@@ -259,7 +261,7 @@ describe("the analytics page with every detail section", () => {
   it("breaks the adherence line on the day nothing was scheduled", () => {
     const svg = cardOf(doc, "Adherence over time").querySelector("svg")!;
     expect(svg.getAttribute("aria-label")).toBe(
-      "Daily adherence from 1 Oct to 3 Oct: lowest 50%, highest 100%, over 2 days with a scheduled dose.",
+      "Daily adherence from 1 Oct to 3 Oct: lowest 50%, highest 100%, over 2 days with a dose due.",
     );
     // Two measured days either side of a gap: two dots, no line through 0.
     expect(svg.querySelectorAll("path[stroke-linecap='round'][stroke-width='5']")).toHaveLength(2);
@@ -271,10 +273,16 @@ describe("the analytics page with every detail section", () => {
     const facts = [...card.querySelectorAll("dl > div")].map((d) => [...d.children].map(textOf));
     expect(facts).toEqual([
       ["Current streak", "3 days", "Days in a row with a dose"],
-      ["Longest run", "1 day", "1 Oct"],
+      // The fixture's today is in 2027, so last year's dates say so.
+      ["Longest run", "1 day", "1 Oct 2026"],
       ["Days with a dose", "2 of 3", "Any medication"],
-      ["Longest break", "1 day", "2 Oct"],
+      ["Longest break", "1 day", "2 Oct 2026"],
     ]);
+    const sameYear = page({ detail: { ...fullDetail, todayKey: "2026-10-04" } }).doc;
+    const notes = [...cardOf(sameYear, "Consistency").querySelectorAll("dl > div")].map((d) =>
+      textOf(d.children[2]),
+    );
+    expect(notes).toEqual(["Days in a row with a dose", "1 Oct", "Any medication", "2 Oct"]);
     expect(textOf(card)).toContain("Mon 1");
   });
 
@@ -330,7 +338,7 @@ describe("the analytics page with every detail section", () => {
 
   it("writes the stock history and the activity list as sentences", () => {
     expect(textOf(cardOf(doc, "Stock and refills"))).toContain(
-      "1 refill (+28), last on 2 Oct · 10 taken from stock by doses",
+      "1 refill (+28), last on 2 Oct 2026 · 10 taken from stock by doses",
     );
     const items = [...cardOf(doc, "Recent activity").querySelectorAll("li")].map((li) =>
       textOf(li).replace(/\s+/g, " "),
@@ -504,12 +512,36 @@ describe("the medication detail rows at their edges", () => {
   });
 
   it("sets taken beside scheduled, never as a share of it", () => {
-    // Today's doses count as taken; scheduled covers whole days only.
+    // An extra dose on a finished day: eight scored against seven.
     const [, note] = factOf(
-      withMed({ takenEvents: 8, expectedTotal: 7, adherence: 100 }),
+      withMed({ takenEvents: 8, scoredTakenEvents: 8, expectedTotal: 7, adherence: 100 }),
       "Adherence",
     );
     expect(note).toBe("8 taken · 7 scheduled");
+  });
+
+  it("prints the pair the percentage is scored on, and names today's dose beside it", () => {
+    // Six of seven finished days taken, and this morning's dose logged. It
+    // read "85.7% · 7 taken · 7 scheduled" beside "Missed 1".
+    const [value, note] = factOf(
+      withMed({
+        takenEvents: 7,
+        scoredTakenEvents: 6,
+        expectedTotal: 7,
+        adherence: 85.7,
+        missedEvents: 1,
+      }),
+      "Adherence",
+    );
+    expect(value).toBe("85.7%");
+    expect(note).toBe("6 taken · 7 scheduled · 1 more, counted once the day is over");
+  });
+
+  it("gives a refill its year only when it is not this year", () => {
+    const stockOf = (todayKey: string) =>
+      textOf(cardOf(page({ detail: { ...fullDetail, todayKey } }).doc, "Stock and refills"));
+    expect(stockOf("2026-10-04")).toContain("last on 2 Oct ·");
+    expect(stockOf("2027-01-02")).toContain("last on 2 Oct 2026 ·");
   });
 
   it("gives Last taken a year only when it is not this year", () => {
@@ -609,7 +641,7 @@ describe("the adherence trend over a long range", () => {
     expect(textOf(card)).not.toContain("Each day's");
     const label = card.querySelector('svg[role="img"]')!.getAttribute("aria-label")!;
     expect(label).toMatch(/^Weekly adherence from /);
-    expect(label).toContain("lowest 0%, highest 100%, over 53 weeks with a scheduled dose.");
+    expect(label).toContain("lowest 0%, highest 100%, over 53 weeks with a dose due.");
     // 53 weekly points, not 365 daily ones: one "L" per point after the first.
     const line = card.querySelector('path[fill="none"]')!.getAttribute("d")!;
     expect(line.match(/L/g)).toHaveLength(52);
@@ -619,7 +651,7 @@ describe("the adherence trend over a long range", () => {
     const card = trendOf(longSeries.slice(0, 30));
     expect(textOf(card)).toContain("Each day's scheduled doses taken");
     expect(card.querySelector('svg[role="img"]')!.getAttribute("aria-label")).toMatch(
-      /^Daily adherence from .* over 30 days with a scheduled dose\.$/,
+      /^Daily adherence from .* over 30 days with a dose due\.$/,
     );
   });
 });
@@ -637,7 +669,7 @@ describe("the analytics page for an as-needed-only account", () => {
     const label = [...doc.querySelectorAll("span")].find((s) => textOf(s) === "Avg Adherence")!;
     const card = label.closest("div.rounded-xl")!;
     expect(textOf(card.querySelector("p")!)).toBe("—");
-    expect(textOf(card)).toContain("No scheduled doses in this period");
+    expect(textOf(card)).toContain("No doses expected in the days counted");
     expect(textOf(card)).not.toContain("0%");
   });
 
@@ -722,6 +754,42 @@ describe("the side-effects card", () => {
     ]);
   });
 
+  it("shows the year on the bars and the axis only when they run across two", () => {
+    // The 1y preset: weekly buckets from last December to this one read
+    // "11 Dec" at both ends of the axis.
+    const across = page({
+      sideEffects,
+      detail: {
+        ...fullDetail,
+        bucketDays: 7,
+        sideEffects: {
+          takenDoses: 12,
+          dosesWithEffects: 2,
+          bySeverity: { mild: 2, moderate: 0, severe: 0 },
+          buckets: [
+            { start: "2025-12-11", total: 1, severe: 0 },
+            { start: "2026-12-10", total: 1, severe: 0 },
+          ],
+        },
+      },
+    });
+    const card = cardOf(across.doc, "Side Effects");
+    const bars = [...card.querySelectorAll("[role='img']")];
+    expect(bars.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Week of 11 Dec 2025: 1 side effect",
+      "Week of 10 Dec 2026: 1 side effect",
+    ]);
+    expect(bars.map((b) => b.getAttribute("title"))).toEqual(["11 Dec 2025: 1", "10 Dec 2026: 1"]);
+    const axis = [...card.querySelectorAll("[aria-hidden='true'] > span")].map(textOf);
+    expect(axis).toEqual(["11 Dec 2025", "10 Dec 2026"]);
+
+    const within = cardOf(withSeverity(0).doc, "Side Effects");
+    expect([...within.querySelectorAll("[aria-hidden='true'] > span")].map(textOf)).toEqual([
+      "1 Oct",
+      "3 Oct",
+    ]);
+  });
+
   it("colours Severe only when there is one", () => {
     const wrong = toneClass("wrong", "text");
     const severeOf = (doc: Document) =>
@@ -749,6 +817,19 @@ describe("today, which is not finished", () => {
     expect(sparkOf([...finished, today])!.innerHTML).toBe(sparkOf(finished)!.innerHTML);
     // One finished day is not a line.
     expect(sparkOf([finished[0], today])).toBeNull();
+  });
+
+  it("leaves a day that expected nothing off that sparkline too", () => {
+    // A weekdays-only medication over a weekend: plotted, the two days that
+    // expected nothing drew a fall to 0% and back.
+    const weekdays = [seriesDay("2026-10-15", 1, 1), seriesDay("2026-10-16", 1, 1)];
+    const weekend = [seriesDay("2026-10-17", 0, 0), seriesDay("2026-10-18", 0, 0)];
+    const monday = seriesDay("2026-10-19", 1, 1);
+    expect(sparkOf([...weekdays, ...weekend, monday])!.innerHTML).toBe(
+      sparkOf([...weekdays, monday])!.innerHTML,
+    );
+    // One scored day among days expecting nothing is not a line.
+    expect(sparkOf([weekdays[0], ...weekend])).toBeNull();
   });
 
   it("says under the trend that today is left out", () => {

@@ -94,7 +94,7 @@ export function expectedOnWeekdaysFor(
   let doses = 0;
   for (const s of schedules ?? []) {
     if (s.scheduleKind !== "fixed_time" || !s.timeOfDay) continue;
-    if (s.daysOfWeek && s.daysOfWeek.length > 0 && s.daysOfWeek.includes(dayOfWeek)) doses += 1;
+    if (namesWeekdays(s.daysOfWeek) && s.daysOfWeek.includes(dayOfWeek)) doses += 1;
   }
   return doses;
 }
@@ -108,6 +108,19 @@ export function expectedOnWeekdaysFor(
  */
 export function expectedPerDayForSchedules(schedules: MedicationSchedule[]): number {
   return expectedForSchedules(schedules, weekShare);
+}
+
+/**
+ * Does a fixed-time row run on SOME weekdays only? Null, empty and a list of
+ * all seven all mean every day, and all three are stored (`schedules.ts`
+ * keeps whichever it was given). A full list treated as "named" went down the
+ * per-day count while null went down the rate, and the two charge a
+ * medication that started or stopped mid-day differently: the same schedule
+ * expected one dose or two by how its days were written.
+ */
+function namesWeekdays(daysOfWeek: number[] | null | undefined): daysOfWeek is number[] {
+  if (!daysOfWeek || daysOfWeek.length === 0) return false;
+  return new Set(daysOfWeek.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)).size < 7;
 }
 
 /** A fixed-time row restricted to some weekdays, as an average over the week. */
@@ -138,7 +151,7 @@ function expectedForSchedules(
     if (s.scheduleKind === "interval") {
       perDay += intervalDosesPerDay(s.intervalHours);
     } else if (s.scheduleKind === "fixed_time" && s.timeOfDay) {
-      perDay += s.daysOfWeek && s.daysOfWeek.length > 0 ? restricted(s.daysOfWeek) : 1;
+      perDay += namesWeekdays(s.daysOfWeek) ? restricted(s.daysOfWeek) : 1;
     }
   }
   return perDay;

@@ -512,6 +512,16 @@ describe("expectedOnDayFor", () => {
     }
     expect(expectedUniformPerDayFor([mondaysAndFridays], "scheduled", null)).toBe(0);
     expect(expectedOnWeekdaysFor([mondaysAndFridays], MONDAY)).toBe(1);
+    // All seven days listed is every day: uniform, like null, so the two
+    // spellings of one schedule cannot be charged differently.
+    const allSeven = schedule({
+      scheduleKind: "fixed_time",
+      timeOfDay: "09:00",
+      daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+    });
+    expect(expectedUniformPerDayFor([allSeven], "scheduled", null)).toBe(1);
+    expect(expectedOnWeekdaysFor([allSeven], MONDAY)).toBe(0);
+    expect(expectedOnDayFor([allSeven], "scheduled", null, MONDAY)).toBe(1);
     // A row with no time of day is not a dose, named weekday or not.
     const timeless = schedule({ scheduleKind: "fixed_time", timeOfDay: null, daysOfWeek: [1] });
     expect(expectedOnWeekdaysFor([timeless], MONDAY)).toBe(0);

@@ -162,6 +162,35 @@ describe("a dose on named weekdays is counted on those days", () => {
     expect(stat.expectedTotal).toBe(15);
   });
 
+  it.each([
+    ["null", null],
+    ["all seven listed", [0, 1, 2, 3, 4, 5, 6]],
+  ])(
+    "charges an every-day row the same with its days written as %s",
+    async (_label, daysOfWeek) => {
+      // Running from noon on the 1st to noon on the 3rd, over 1 to 3 June: two
+      // days' worth by the rate. Counted day by day, the full list found one
+      // whole day, and two doses taken printed 100% overuse.
+      await seedMed("daily", {
+        startedAt: nz("2026-06-01", "12:00"),
+        archivedAt: nz("2026-06-03", "12:00"),
+        isArchived: true,
+      });
+      await pgDb.seedSchedule({
+        medicationId: "daily",
+        scheduleKind: "fixed_time",
+        timeOfDay: "08:00",
+        daysOfWeek,
+      });
+
+      const [stat] = await getPerMedicationStats("u1", 3, TZ, range("2026-06-01", "2026-06-04"), {
+        includeAsNeeded: true,
+      });
+
+      expect(stat.expectedTotal).toBe(2);
+    },
+  );
+
   it("leaves an every-day and an interval medication exactly as they were", async () => {
     await seedMed("daily");
     await pgDb.seedSchedule({

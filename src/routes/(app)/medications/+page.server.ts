@@ -6,7 +6,12 @@ import {
   getArchivedMedications,
   swapSortOrder,
 } from "$lib/server/medications";
-import { medicationMoveSchema } from "$lib/utils/validation";
+import { medicationMoveSchema, medicationStockPauseSchema } from "$lib/utils/validation";
+import {
+  pauseAllOutOfStock,
+  pauseMedicationForStock,
+  resumeMedications,
+} from "$lib/server/stock-pause";
 import { db } from "$lib/server/db";
 import { doseLogs } from "$lib/server/db/schema";
 import { eq, and, gte, sql } from "drizzle-orm";
@@ -117,5 +122,42 @@ export const actions: Actions = {
 
     const moved = await swapSortOrder(locals.user.id, meds[idx].id, meds[swapIdx].id);
     if (!moved) return fail(409, { error: "That medication can't move that way any more." });
+  },
+
+  // "Pause until restocked". The dashboard, the medication's own page and
+  // this page all post here. Each refusal is a `fail` with `error`, the shape
+  // `actionErrorMessage` reads; 409 means the page the user pressed it on was
+  // out of date (restocked, archived or already paused elsewhere).
+  pause: async ({ request, locals }) => {
+    if (!locals.user) error(401, "Unauthorized");
+    const parsed = medicationStockPauseSchema.safeParse(
+      Object.fromEntries(await request.formData()),
+    );
+    if (!parsed.success) return fail(400, { error: "Could not pause that medication." });
+    const paused = await pauseMedicationForStock(locals.user.id, parsed.data.medicationId);
+    if (!paused) {
+      return fail(409, { error: "Only a medication with no stock left can be paused." });
+    }
+    return { stockPause: "paused" as const, count: 1 };
+  },
+  resume: async ({ request, locals }) => {
+    if (!locals.user) error(401, "Unauthorized");
+    const parsed = medicationStockPauseSchema.safeParse(
+      Object.fromEntries(await request.formData()),
+    );
+    if (!parsed.success) return fail(400, { error: "Could not resume that medication." });
+    // Zero is not a failure: it was resumed already, by a restock or elsewhere.
+    const count = await resumeMedications(locals.user.id, parsed.data.medicationId);
+    return { stockPause: "resumed" as const, count };
+  },
+  pauseOutOfStock: async ({ locals }) => {
+    if (!locals.user) error(401, "Unauthorized");
+    const count = await pauseAllOutOfStock(locals.user.id);
+    return { stockPause: "paused" as const, count };
+  },
+  resumePaused: async ({ locals }) => {
+    if (!locals.user) error(401, "Unauthorized");
+    const count = await resumeMedications(locals.user.id);
+    return { stockPause: "resumed" as const, count };
   },
 };

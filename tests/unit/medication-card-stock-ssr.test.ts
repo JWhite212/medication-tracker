@@ -27,6 +27,7 @@ function card(stock: Stock): Document {
   const medication: Listed = {
     ...BASE_MEDICATION_ROW,
     lowInventoryEpisodeAt: null,
+    pausedAt: null,
     lastTakenAt: null,
     weeklyDoseCount: 14,
     avgDailyConsumption: 2,
@@ -54,6 +55,7 @@ describe("the card's last-taken time honours the account's threshold", () => {
     const medication: Listed = {
       ...BASE_MEDICATION_ROW,
       lowInventoryEpisodeAt: null,
+      pausedAt: null,
       lastTakenAt: new Date(NOW.getTime() - 30 * 3_600_000),
       weeklyDoseCount: 14,
       avgDailyConsumption: 2,

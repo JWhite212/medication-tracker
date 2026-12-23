@@ -115,6 +115,19 @@ export const medications = pgTable(
     // `import/apply.ts`) append no inventory event at all, so a user who
     // "refills" by typing a new number into the edit form must still re-arm.
     lowInventoryEpisodeAt: timestamp("low_inventory_episode_at", { withTimezone: true }),
+    // "Paused until restocked": when the user paused this medication for
+    // being out of stock, or NULL.
+    //
+    // The column alone never decides anything. A medication is paused only
+    // while this is set AND `inventoryCount` is 0 (`isPausedForStock` in
+    // `utils/stock-pause.ts`, `pausedForStock` in `server/stock-pause.ts`), so
+    // any write that puts stock back ends the pause on the dashboard and in
+    // the reminder sweep whether or not that writer knows this column exists.
+    // The writers that raise the count also clear it (`resumeIfRestocked`), so
+    // a stale value cannot re-pause the medication the next time it runs out.
+    //
+    // Nullable with no default: every existing row reads as not paused.
+    pausedAt: timestamp("paused_at", { withTimezone: true }),
     // Per-medication notification overrides.
     //
     // NULL means "inherit the account-wide setting on user_preferences".

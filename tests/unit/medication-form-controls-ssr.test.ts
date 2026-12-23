@@ -48,7 +48,10 @@ describe("MedicationForm's submit", () => {
 
   it.each([
     [{}, "Add Medication"],
-    [{ medication: { ...BASE_MEDICATION_ROW, lowInventoryEpisodeAt: null } }, "Update Medication"],
+    [
+      { medication: { ...BASE_MEDICATION_ROW, lowInventoryEpisodeAt: null, pausedAt: null } },
+      "Update Medication",
+    ],
   ] as const)("is a full-width 44px primary Button named %#", (props, name) => {
     const submits = form(props).querySelectorAll('form button[type="submit"]');
     expect(submits).toHaveLength(1);

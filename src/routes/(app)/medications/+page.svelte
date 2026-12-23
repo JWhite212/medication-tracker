@@ -9,6 +9,8 @@
   import MedicationCard from "$lib/components/MedicationCard.svelte";
   import Button from "$lib/components/ui/Button.svelte";
   import EmptyState from "$components/EmptyState.svelte";
+  import StockPauseNotice from "$components/StockPauseNotice.svelte";
+  import { summariseStockPause } from "$lib/utils/stock-pause";
   import emptyMedications from "$lib/assets/397d3a76-85b0-43ee-a0c2-981053e4040c.webp";
 
   let { data } = $props();
@@ -23,6 +25,10 @@
 
   const timeFormat = $derived(data.preferences.timeFormat as TimeFormat);
   const timeSinceDaysFromHours = $derived(data.preferences.timeSinceDaysFromHours);
+
+  // Every active medication, as-needed ones included: this page is where a
+  // medication is managed, and "Pause all" pauses each one listed here.
+  const stockPause = $derived(summariseStockPause(data.medications));
 
   let announcement = $state("");
 
@@ -97,6 +103,7 @@
     />
   {:else}
     <p class="sr-only" role="status">{announcement}</p>
+    <StockPauseNotice summary={stockPause} />
     <div class="space-y-3">
       {#each data.medications as medication, i (medication.id)}
         <div class="flex items-center gap-2">

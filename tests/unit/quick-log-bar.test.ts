@@ -46,6 +46,7 @@ const METFORMIN: Medication = {
   id: "m1",
   name: "Metformin",
   lowInventoryEpisodeAt: null,
+  pausedAt: null,
 };
 
 const SUCCESS: ActionResult = {

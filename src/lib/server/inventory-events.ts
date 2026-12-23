@@ -2,6 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { eq, and, desc } from "drizzle-orm";
 import { db, dbTx } from "$lib/server/db";
 import { inventoryEvents, medications, type InventoryEventType } from "$lib/server/db/schema";
+import { resumeIfRestocked } from "$lib/server/stock-pause";
 
 export type { InventoryEventType };
 
@@ -142,6 +143,9 @@ export async function refillMedication(
       note: note ?? null,
     });
 
+    // Stock is back: a medication paused until restocked resumes here.
+    await resumeIfRestocked(tx, userId, medicationId);
+
     return { previousCount, newCount };
   });
 }
@@ -208,6 +212,9 @@ export async function adjustInventory(
       newCount,
       note: note ?? null,
     });
+
+    // An adjustment up from 0 is a restock too.
+    await resumeIfRestocked(tx, userId, medicationId);
 
     return { previousCount, newCount, quantityChange };
   });

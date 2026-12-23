@@ -26,6 +26,7 @@ const DASH: Omit<DashboardPageData, "refillForecast"> = {
   done: [],
   later: [],
   medications: [],
+  stockPause: { outOfStock: [], paused: [] },
 };
 
 const FORECAST: RefillForecastEntry[] = [

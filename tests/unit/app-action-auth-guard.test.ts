@@ -200,6 +200,10 @@ const CASES: Case[] = [
   { route: "log", action: "deleteDose", actions: log.actions, fields: { doseId: "d1" } },
 
   { route: "medications", action: "reorder", actions: medications.actions, fields: { medicationId: "m1", direction: "up" } }, // prettier-ignore
+  { route: "medications", action: "pause", actions: medications.actions, fields: { medicationId: "m1" } }, // prettier-ignore
+  { route: "medications", action: "resume", actions: medications.actions, fields: { medicationId: "m1" } }, // prettier-ignore
+  { route: "medications", action: "pauseOutOfStock", actions: medications.actions, fields: {} },
+  { route: "medications", action: "resumePaused", actions: medications.actions, fields: {} },
 
   { route: "medications/[id]", action: "update", actions: medication.actions, fields: medicationFields, params: { id: "m1" } }, // prettier-ignore
   {

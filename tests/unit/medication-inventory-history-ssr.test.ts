@@ -43,7 +43,11 @@ const preferences = {
 // BASE_MEDICATION_ROW lacks; tests are type-checked, so `npm run check` needs it.
 // Typed as `Medication`, not left to inference: inferred, `archivedAt` is the
 // literal `null` and a test that archives the medication cannot spread a Date in.
-const MEDICATION: Medication = { ...BASE_MEDICATION_ROW, lowInventoryEpisodeAt: null };
+const MEDICATION: Medication = {
+  ...BASE_MEDICATION_ROW,
+  lowInventoryEpisodeAt: null,
+  pausedAt: null,
+};
 
 const event = (id: string, eventType: InventoryEventType, quantityChange: number) => ({
   id,

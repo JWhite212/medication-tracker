@@ -6,6 +6,7 @@ import { logAudit, computeChanges } from "./audit";
 import { buildScheduleRows, MedicationOwnershipError, getSchedulesForUser } from "./schedules";
 import type { MedicationSchedule } from "./schedules";
 import { dailyRateFor, daysUntilRefill } from "./inventory";
+import { resumeIfRestocked } from "./stock-pause";
 import { expectedPerDayForSchedules } from "./analytics";
 import { intervalDosesPerDay } from "$lib/utils/schedule-rate";
 import type { MedicationInput, ScheduleInput } from "$lib/utils/validation";
@@ -269,6 +270,11 @@ export async function updateMedicationWithSchedules(
       .returning();
 
     if (!updated) throw new MedicationOwnershipError();
+
+    // The form writes an absolute count with no ledger row, so typing a
+    // number above 0 (or turning tracking off) is a restock this has to see.
+    // It writes its own audit row; `pausedAt` is not in the diff below.
+    await resumeIfRestocked(tx, userId, id);
 
     await tx
       .delete(medicationSchedules)

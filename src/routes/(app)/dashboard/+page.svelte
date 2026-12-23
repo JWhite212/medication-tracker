@@ -8,6 +8,7 @@
   import RefillsCard, { refillChip, URGENT_REFILLS_NOTE } from "$components/RefillsCard.svelte";
   import Button from "$components/ui/Button.svelte";
   import QuickLogBar from "$components/QuickLogBar.svelte";
+  import StockPauseNotice from "$components/StockPauseNotice.svelte";
   import DashboardHeader from "$components/dashboard/DashboardHeader.svelte";
   import DueCard from "$components/dashboard/DueCard.svelte";
   import DoneList, { restoredDoneRowFocus } from "$components/dashboard/DoneList.svelte";
@@ -532,6 +533,13 @@
         {:else if hasDue}
           {@render due()}
         {/if}
+
+        <!-- "Pause until restocked": the offer for a scheduled medication with
+             no stock, and the note saying why a paused one has no rows. Under
+             the pinned block so what is due stays first, and not a section:
+             it has no place in the account's order and cannot be hidden.
+             Absent while editing, where no form may submit. -->
+        <StockPauseNotice summary={data.stockPause} />
 
         {#each layout.sections as id (id)}
           {@render section(id)}

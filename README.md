@@ -79,16 +79,21 @@ runbook in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 ## Screenshots
 
-![Animated tour of MedTracker: dashboard with live timers, medications list, add-medication form, dose history, and adherence analytics](docs/screenshots/demo.gif)
+![Animated tour of MedTracker: the Today view and one-tap logging, the medications list, the add-medication form, dose history, analytics, security, export and reminders](docs/screenshots/demo.gif)
 
-![MedTracker dashboard](docs/screenshots/hero-dashboard.png)
+![MedTracker dashboard: one dose due with Log now, the doses done today and the doses still to come](docs/screenshots/hero-dashboard.png)
 
-|                                                  |                                                        |
-| ------------------------------------------------ | ------------------------------------------------------ |
-| ![Medications](docs/screenshots/medications.png) | ![Add Medication](docs/screenshots/add-medication.png) |
-| _Medications_                                    | _Add Medication_                                       |
-| ![History](docs/screenshots/history.png)         | ![Analytics](docs/screenshots/analytics.png)           |
-| _History_                                        | _Analytics_                                            |
+|                                                              |                                                        |
+| ------------------------------------------------------------ | ------------------------------------------------------ |
+| ![Medications](docs/screenshots/medications.png)             | ![Add Medication](docs/screenshots/add-medication.png) |
+| _Medications_                                                | _Add Medication_                                       |
+| ![History](docs/screenshots/history.png)                     | ![Analytics](docs/screenshots/analytics.png)           |
+| _History_                                                    | _Analytics_                                            |
+| ![Customising the dashboard](docs/screenshots/customise.png) | ![Light theme](docs/screenshots/light-theme.png)       |
+| _Customising the dashboard_                                  | _Light theme_                                          |
+
+Screenshots show a demo account with made-up data. The animated tour is
+rendered from the walkthrough on the landing page.
 
 ## Core features
 

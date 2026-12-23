@@ -55,9 +55,9 @@
     </div>
     <div class="mx-1.5 flex h-[30px] flex-1 items-center gap-2 rounded-[15px] bg-[#282a2d] px-3.5">
       <div class="h-3 w-3 rounded-full bg-[#9aa0a6] opacity-40"></div>
-      <span class="flex-1 font-[system-ui,sans-serif] text-[13px] leading-normal text-[#e8eaed]"
-        >{url}</span
-      >
+      <span class="flex-1 font-[system-ui,sans-serif] text-[13px] leading-normal text-[#e8eaed]">
+        {url}
+      </span>
     </div>
     <div class="flex h-7 w-7 items-center justify-center">
       <div class="h-4 w-4 rounded-full bg-[#9aa0a6] opacity-40"></div>

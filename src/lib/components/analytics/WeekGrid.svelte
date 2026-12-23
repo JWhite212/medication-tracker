@@ -72,9 +72,9 @@
       </div>
     </div>
     <details class="mt-4 text-sm">
-      <summary class="text-text-secondary cursor-pointer text-xs"
-        >Show the counts as a table</summary
-      >
+      <summary class="text-text-secondary cursor-pointer text-xs">
+        Show the counts as a table
+      </summary>
       <table class="mt-2 w-full max-w-xs text-xs">
         <thead>
           <tr class="text-text-muted text-left">

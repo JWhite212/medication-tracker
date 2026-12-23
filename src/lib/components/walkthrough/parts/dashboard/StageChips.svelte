@@ -27,8 +27,9 @@
       >
         <span
           class="text-text-muted flex h-11 w-11 shrink-0 items-center justify-center text-base select-none"
-          >−</span
         >
+          −
+        </span>
         <span
           class="text-text-primary inline-flex h-11 items-center justify-center gap-2 rounded-full px-3 text-sm font-medium"
         >
@@ -40,9 +41,9 @@
           />
           <span>{formatDoseLabel(med.name, med.dosageAmount, med.dosageUnit)}</span>
         </span>
-        <span class="flex h-11 w-11 shrink-0 items-center justify-center text-base select-none"
-          >+</span
-        >
+        <span class="flex h-11 w-11 shrink-0 items-center justify-center text-base select-none">
+          +
+        </span>
       </div>
     {/each}
   </div>

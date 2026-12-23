@@ -60,7 +60,7 @@
 {#if href !== undefined}
   <a bind:this={ref} {...rest} {href} class={classes} aria-label={label}>{@render children()}</a>
 {:else}
-  <button bind:this={ref} {...rest} {type} class={classes} aria-label={label}
-    >{@render children()}</button
-  >
+  <button bind:this={ref} {...rest} {type} class={classes} aria-label={label}>
+    {@render children()}
+  </button>
 {/if}

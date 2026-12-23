@@ -663,8 +663,7 @@ export type DoseEvent = {
  * of `events`, never a contradiction of it.
  */
 export type Evidence =
-  | { kind: "events"; doses: DoseEvent[] }
-  | { kind: "anchor"; lastEventAt: Date | null };
+  { kind: "events"; doses: DoseEvent[] } | { kind: "anchor"; lastEventAt: Date | null };
 
 /** A dose resolves an occurrence when it was taken or deliberately skipped. */
 export function resolvesSlot(status: string): boolean {

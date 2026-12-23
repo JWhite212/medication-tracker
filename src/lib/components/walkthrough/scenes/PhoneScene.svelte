@@ -87,9 +87,9 @@
       class="relative z-20 flex w-full items-center justify-center gap-[154px] px-6 pt-[21px] pb-[19px]"
     >
       <div class="flex h-[22px] flex-1 items-center justify-center pt-[1.5px]">
-        <span data-stage-clock class="text-[17px] leading-[22px] font-[590] text-white"
-          >{clock}</span
-        >
+        <span data-stage-clock class="text-[17px] leading-[22px] font-[590] text-white">
+          {clock}
+        </span>
       </div>
       <div class="flex h-[22px] flex-1 items-center justify-center gap-[7px] pt-px pr-px">
         <svg width="19" height="12" viewBox="0 0 19 12" fill="#fff">
@@ -146,12 +146,9 @@
             viewBox="0 0 24 24"
             stroke="currentColor"
             stroke-width="2"
-            ><path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M4 6h16M4 12h16M4 18h16"
-            /></svg
           >
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
         </div>
         <div class="flex items-center gap-2 text-lg font-semibold">
           <img src={appIcon} alt="" width="28" height="28" class="h-7 w-7 rounded-md" />

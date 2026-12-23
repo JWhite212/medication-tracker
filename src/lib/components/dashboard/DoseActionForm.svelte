@@ -127,22 +127,23 @@
           ? 'invisible'
           : ''}"
         aria-hidden={write.pending ? "true" : undefined}
-        >{@render children?.()}<span class={iconOnlyOnPhone ? "max-sm:sr-only" : undefined}
-          >{label}{#if srContext}<span class="sr-only">{srContext}</span>{/if}</span
-        ></span
       >
+        {@render children?.()}<span class={iconOnlyOnPhone ? "max-sm:sr-only" : undefined}>
+          {label}{#if srContext}<span class="sr-only">{srContext}</span>{/if}
+        </span>
+      </span>
       <span
         data-part="pending"
         class="col-start-1 row-start-1 inline-flex items-center justify-center gap-2 {write.pending
           ? ''
           : 'invisible'}"
         aria-hidden={write.pending ? undefined : "true"}
-        ><span
+      >
+        <span
           class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
           aria-hidden="true"
-        ></span><span class={iconOnlyOnPhone ? "max-sm:sr-only" : undefined}>{pendingLabel}</span
-        ></span
-      >
+        ></span><span class={iconOnlyOnPhone ? "max-sm:sr-only" : undefined}>{pendingLabel}</span>
+      </span>
     </span>
   </button>
 </form>

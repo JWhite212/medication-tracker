@@ -29,8 +29,7 @@ export const DEMO_STARTED_AT = new Date(DESKTOP_NOW.getTime() - HISTORY_DAYS * 8
 
 /** A medication's schedule rows, as scripts/seed-demo.ts writes them. */
 export type DemoSchedule =
-  | { kind: "interval"; intervalHours: string }
-  | { kind: "fixed_time"; timesOfDay: string[] };
+  { kind: "interval"; intervalHours: string } | { kind: "fixed_time"; timesOfDay: string[] };
 
 export type DemoMedication = {
   id: "vitd" | "lis" | "met" | "ibu" | "mag";

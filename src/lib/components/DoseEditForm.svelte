@@ -151,9 +151,9 @@
   <div class="mb-2 flex items-center gap-3">
     <div class="h-4 w-4 rounded-full" style="background-color: {dose.medication.colour}"></div>
     <h3 class="text-lg font-semibold">{dose.medication.name}</h3>
-    <span class="text-text-secondary text-sm"
-      >{formatDosage(dose.medication.dosageAmount, dose.medication.dosageUnit)}</span
-    >
+    <span class="text-text-secondary text-sm">
+      {formatDosage(dose.medication.dosageAmount, dose.medication.dosageUnit)}
+    </span>
   </div>
 
   <div>

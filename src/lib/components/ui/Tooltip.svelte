@@ -63,8 +63,10 @@
     onmouseleave={hide}
     onclick={toggle}
     onfocusin={show}
-    onfocusout={hideNow}>i</button
+    onfocusout={hideNow}
   >
+    i
+  </button>
   {#if visible}
     <!-- Mouse handlers keep the panel open while the pointer is over it. It has
          no interactive content of its own, so it needs no key handler; Escape is

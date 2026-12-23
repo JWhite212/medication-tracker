@@ -159,9 +159,9 @@
     </form>
 
     <p class="text-text-secondary mt-6 text-center text-sm">
-      Already have an account? <a href="/auth/login" class="text-accent-ink hover:underline"
-        >Sign in</a
-      >
+      Already have an account? <a href="/auth/login" class="text-accent-ink hover:underline">
+        Sign in
+      </a>
     </p>
   </div>
 </div>

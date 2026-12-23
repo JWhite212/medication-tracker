@@ -244,15 +244,18 @@
         aria-labelledby="undo-word-{offer.id} undo-message-{offer.id}"
         aria-disabled={offer.running ? "true" : undefined}
         onclick={pressUndo}
-        ><span id="undo-word-{offer.id}">{offer.running ? "Undoing…" : "Undo"}</span></button
       >
+        <span id="undo-word-{offer.id}">{offer.running ? "Undoing…" : "Undo"}</span>
+      </button>
       <button
         type="button"
         class="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-base aria-disabled:cursor-not-allowed"
         aria-label="Dismiss"
         aria-disabled={offer.running ? "true" : undefined}
-        onclick={dismissUndo}><span aria-hidden="true">×</span></button
+        onclick={dismissUndo}
       >
+        <span aria-hidden="true">×</span>
+      </button>
       {#if offer.note}
         <p class="basis-full text-sm">{offer.note}</p>
       {/if}

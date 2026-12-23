@@ -123,9 +123,9 @@
         {/if}
       </div>
       <div class="flex items-center justify-between">
-        <a href="/auth/reset-password" class="text-accent-ink text-sm hover:underline"
-          >Forgot password?</a
-        >
+        <a href="/auth/reset-password" class="text-accent-ink text-sm hover:underline">
+          Forgot password?
+        </a>
       </div>
       <Button
         variant="primary"

@@ -459,9 +459,9 @@
               <p class="text-sm font-medium">{med.medication}</p>
               <div class="mt-1 flex flex-wrap gap-1.5">
                 {#each med.effects as eff}
-                  <span class="rounded-full px-2.5 py-0.5 text-xs {toneClass('neutral', 'chip')}"
-                    >{eff.name} ({eff.count})</span
-                  >
+                  <span class="rounded-full px-2.5 py-0.5 text-xs {toneClass('neutral', 'chip')}">
+                    {eff.name} ({eff.count})
+                  </span>
                 {/each}
               </div>
             </div>

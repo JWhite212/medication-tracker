@@ -659,13 +659,7 @@ export function stockHistory(
 // ---------------------------------------------------------------------------
 
 export type ActivityKind =
-  | "taken"
-  | "skipped"
-  | "missed"
-  | "refill"
-  | "adjustment"
-  | "started"
-  | "archived";
+  "taken" | "skipped" | "missed" | "refill" | "adjustment" | "started" | "archived";
 
 export type ActivityItem = {
   id: string;

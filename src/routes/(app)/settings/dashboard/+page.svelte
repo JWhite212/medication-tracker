@@ -230,9 +230,9 @@
 <div class="mx-auto w-full max-w-2xl space-y-6">
   <div class="flex items-center gap-3">
     {#if fromDashboard}
-      <a href="/dashboard" class="text-text-muted hover:text-text-primary text-sm"
-        >← Back to dashboard</a
-      >
+      <a href="/dashboard" class="text-text-muted hover:text-text-primary text-sm">
+        ← Back to dashboard
+      </a>
     {:else}
       <a href="/settings" class="text-text-muted hover:text-text-primary text-sm">← Settings</a>
     {/if}
@@ -262,8 +262,10 @@
               size="md"
               pressed={activeId === id}
               submit={{ name: "preset", value: id }}
-              aria-disabled={saving ? "true" : undefined}>{PRESETS[id].label}</Toggle
+              aria-disabled={saving ? "true" : undefined}
             >
+              {PRESETS[id].label}
+            </Toggle>
             <p class="text-text-muted mt-1 text-sm">{PRESETS[id].blurb}</p>
           </div>
         {/each}
@@ -335,8 +337,10 @@
                   size="md"
                   pressed={shown[id]}
                   submit={{ name: FLAG_KEY[id], value: shown[id] ? "off" : "on" }}
-                  aria-disabled={saving ? "true" : undefined}>Show {label}</Toggle
+                  aria-disabled={saving ? "true" : undefined}
                 >
+                  Show {label}
+                </Toggle>
               </form>
             {:else}
               <span class="text-text-muted text-sm">Always shown</span>
@@ -382,8 +386,10 @@
               size="md"
               pressed={laterMode === option.value}
               submit={{ name: "dashboardLaterMode", value: option.value }}
-              aria-disabled={saving ? "true" : undefined}>{option.label}</Toggle
+              aria-disabled={saving ? "true" : undefined}
             >
+              {option.label}
+            </Toggle>
           {/each}
         </form>
         {#if !shown.later}
@@ -404,8 +410,10 @@
               size="md"
               pressed={doneTime === option.value}
               submit={{ name: "dashboardDoneTime", value: option.value }}
-              aria-disabled={saving ? "true" : undefined}>{option.label}</Toggle
+              aria-disabled={saving ? "true" : undefined}
             >
+              {option.label}
+            </Toggle>
           {/each}
         </form>
         <p data-done-sample class="text-text-muted mt-1 text-sm">
@@ -417,9 +425,9 @@
 
   <p class="text-text-muted text-sm">
     To choose when time since a dose switches from hours to days, use
-    <a href="/settings/appearance" class="text-accent-ink underline"
-      >Show days instead of hours after</a
-    >
+    <a href="/settings/appearance" class="text-accent-ink underline">
+      Show days instead of hours after
+    </a>
     on Appearance.
   </p>
 </div>

@@ -208,9 +208,9 @@
         {#each shortcuts as shortcut}
           <div class="flex items-center justify-between">
             {#if shortcut.href}
-              <a href={shortcut.href} class="text-accent-ink text-sm underline"
-                >{shortcut.description}</a
-              >
+              <a href={shortcut.href} class="text-accent-ink text-sm underline">
+                {shortcut.description}
+              </a>
             {:else}
               <span class="text-text-secondary text-sm">{shortcut.description}</span>
             {/if}
@@ -218,8 +218,9 @@
               {#each shortcut.keys as key}
                 <kbd
                   class="border-glass-border bg-glass text-text-primary rounded-md border px-2 py-1 font-mono text-xs"
-                  >{key}</kbd
                 >
+                  {key}
+                </kbd>
               {/each}
             </div>
           </div>

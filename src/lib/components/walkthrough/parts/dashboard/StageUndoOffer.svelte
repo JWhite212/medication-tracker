@@ -21,7 +21,7 @@
 >
   <span class="min-w-0 flex-1 text-sm">{message}</span>
   <span class="inline-flex min-h-11 items-center px-3 text-sm font-medium underline">Undo</span>
-  <span class="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-base"
-    >×</span
-  >
+  <span class="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-base">
+    ×
+  </span>
 </div>

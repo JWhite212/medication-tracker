@@ -58,10 +58,12 @@
     name={submit.name}
     value={submit.value}
     class={classes}
-    aria-pressed={pressed ? "true" : "false"}>{@render children()}</button
+    aria-pressed={pressed ? "true" : "false"}
   >
+    {@render children()}
+  </button>
 {:else}
-  <button {...rest} type="button" class={classes} aria-pressed={pressed ? "true" : "false"}
-    >{@render children()}</button
-  >
+  <button {...rest} type="button" class={classes} aria-pressed={pressed ? "true" : "false"}>
+    {@render children()}
+  </button>
 {/if}

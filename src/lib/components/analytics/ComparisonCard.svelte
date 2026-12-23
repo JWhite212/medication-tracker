@@ -62,9 +62,9 @@
       <tbody>
         {#each rows as row (row.key)}
           <tr class="border-glass-border border-t">
-            <th scope="row" class="text-text-primary py-2 pr-3 text-left font-normal"
-              >{row.label}</th
-            >
+            <th scope="row" class="text-text-primary py-2 pr-3 text-left font-normal">
+              {row.label}
+            </th>
             <td class="text-text-primary py-2 pl-3 text-right font-semibold tabular-nums">
               {show(row, row.current)}
             </td>

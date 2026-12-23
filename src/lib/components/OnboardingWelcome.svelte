@@ -73,8 +73,9 @@
         <div class="flex items-start gap-3">
           <span
             class="bg-accent/15 text-accent-ink mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs"
-            >1</span
           >
+            1
+          </span>
           <p class="text-text-secondary">
             <span class="text-text-primary font-medium">Due</span> — one tap to log what's due
           </p>
@@ -82,8 +83,9 @@
         <div class="flex items-start gap-3">
           <span
             class="bg-accent/15 text-accent-ink mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs"
-            >2</span
           >
+            2
+          </span>
           <p class="text-text-secondary">
             <span class="text-text-primary font-medium">Done today</span> — everything you've logged
           </p>
@@ -91,8 +93,9 @@
         <div class="flex items-start gap-3">
           <span
             class="bg-accent/15 text-accent-ink mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs"
-            >3</span
           >
+            3
+          </span>
           <p class="text-text-secondary">
             <span class="text-text-primary font-medium">Refills</span> — know when to reorder
           </p>

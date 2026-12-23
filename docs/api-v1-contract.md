@@ -364,7 +364,7 @@ added here deliberately:
   takenAt: string;
   loggedAt: string;
   notes: string | null;
-  sideEffects: Array<{ name: string; severity: "mild" | "moderate" | "severe" }> | null;
+  sideEffects: (Array<{ name: string; severity: "mild" | "moderate" | "severe" }>) | null;
   status: "taken" | "skipped" | "missed";
   updatedAt: string; // dedicated sync cursor column (migration 0014), distinct from loggedAt
 }

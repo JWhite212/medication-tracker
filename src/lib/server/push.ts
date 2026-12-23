@@ -112,8 +112,7 @@ export async function sendPushNotification(
   const delivered = results.filter((r) => r.status === "fulfilled").length;
   if (delivered === 0) {
     const firstFailure = results.find((r) => r.status === "rejected") as
-      | PromiseRejectedResult
-      | undefined;
+      PromiseRejectedResult | undefined;
     const message =
       firstFailure?.reason instanceof Error
         ? firstFailure.reason.message

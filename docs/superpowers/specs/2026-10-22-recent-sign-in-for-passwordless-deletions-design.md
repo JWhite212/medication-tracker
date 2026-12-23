@@ -219,8 +219,7 @@ to describe the gate:
 
 ```ts
 type DestructiveConfirmation =
-  | { kind: "password" }
-  | { kind: "recentSignIn"; recent: boolean; providers: WebProvider[] };
+  { kind: "password" } | { kind: "recentSignIn"; recent: boolean; providers: WebProvider[] };
 type WebProvider = "google" | "github";
 ```
 

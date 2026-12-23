@@ -39,9 +39,9 @@
 {#snippet links()}
   <div class="flex flex-wrap gap-2">
     {#each providers as provider (provider)}
-      <Button href={signInAgainHref(provider, returnTo)}
-        >Sign in again with {NAMES[provider]}</Button
-      >
+      <Button href={signInAgainHref(provider, returnTo)}>
+        Sign in again with {NAMES[provider]}
+      </Button>
     {/each}
   </div>
 {/snippet}

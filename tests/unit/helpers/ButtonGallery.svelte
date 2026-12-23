@@ -27,19 +27,19 @@
 <Button href="/log" data-case="link">Clear filters</Button>
 <Button type="submit" data-case="submit">Save</Button>
 <Button pending={false} data-case="idle">Save changes</Button>
-<Button variant="danger" pending={true} pendingLabel="Deleting…" data-case="pending"
-  >Delete permanently</Button
->
+<Button variant="danger" pending={true} pendingLabel="Deleting…" data-case="pending">
+  Delete permanently
+</Button>
 <Button disabled data-case="disabled">Unavailable</Button>
 <Button variant="danger" ariaDisabled data-case="aria-disabled">Delete</Button>
 <Button variant="primary" block data-case="block">Sign in</Button>
-<Button shape="pill" size="sm" aria-label="Remove Headache" data-case="pill"
-  >Headache <span aria-hidden="true">&times;</span></Button
->
+<Button shape="pill" size="sm" aria-label="Remove Headache" data-case="pill">
+  Headache <span aria-hidden="true">&times;</span>
+</Button>
 <IconButton label="Close menu" data-case="icon-md">{@render cross()}</IconButton>
-<IconButton label="Remove colour" size="sm" variant="secondary" data-case="icon-sm"
-  >{@render cross()}</IconButton
->
+<IconButton label="Remove colour" size="sm" variant="secondary" data-case="icon-sm">
+  {@render cross()}
+</IconButton>
 <IconButton label="Settings" href="/settings" data-case="icon-link">{@render cross()}</IconButton>
 <div role="group" aria-label="Schedule">
   <Toggle pressed={true} data-case="toggle-on">Interval</Toggle>

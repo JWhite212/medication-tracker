@@ -33,7 +33,7 @@
     "@electric-sql/pglite": "^0.6.3",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.0",
-    "@sveltejs/adapter-vercel": "^6.3.5",
+    "@sveltejs/adapter-vercel": "^7.0.5",
     "@sveltejs/kit": "^2.70.3",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tailwindcss/vite": "~4.3.5",

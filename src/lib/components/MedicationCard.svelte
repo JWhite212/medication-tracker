@@ -251,8 +251,9 @@
        identifies the control, so WCAG 1.4.11 does not require its edge to
        reach 3:1, and raising border-strong is a palette-wide change. -->
   <!-- The right-hand column: Log, and under it the pause toggle while the
-       medication is out of stock. `items-stretch` gives both the same width. -->
-  <div class="relative z-10 mt-4 mr-4 mb-4 flex shrink-0 flex-col items-stretch gap-2 self-start">
+       medication is out of stock. `items-end` keeps both against the card's
+       edge, so the wider toggle does not push Log off its place. -->
+  <div class="relative z-10 mt-4 mr-4 mb-4 flex shrink-0 flex-col items-end gap-2 self-start">
     <form method="POST" action="/dashboard?/logDose" use:enhance={write.submit}>
       <input type="hidden" name="medicationId" value={medication.id} />
       <input type="hidden" name="quantity" value="1" />
@@ -288,7 +289,6 @@
         <input type="hidden" name="medicationId" value={medication.id} />
         <Button
           type="submit"
-          block
           pending={pauseForm.pending}
           pendingLabel={paused ? "Resuming…" : "Pausing…"}
           aria-label={paused

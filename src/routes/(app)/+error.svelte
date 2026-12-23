@@ -24,9 +24,9 @@
            screenshot or read aloud. -->
       <p class="text-text-muted mt-4 text-xs">
         Reference
-        <code class="bg-surface-overlay text-text-secondary ml-1 rounded px-1.5 py-0.5 font-mono"
-          >{$page.error.errorId}</code
-        >
+        <code class="bg-surface-overlay text-text-secondary ml-1 rounded px-1.5 py-0.5 font-mono">
+          {$page.error.errorId}
+        </code>
       </p>
     {/if}
     <Button variant="primary" href="/dashboard" class="mt-6">Back to dashboard</Button>

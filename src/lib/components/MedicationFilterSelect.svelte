@@ -122,8 +122,9 @@
           <span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background: {med.colour}"></span>
           <span class="truncate">{med.name}</span>
           {#if med.isArchived}
-            <span class="text-text-muted ml-auto text-[10px] tracking-wide uppercase">archived</span
-            >
+            <span class="text-text-muted ml-auto text-[10px] tracking-wide uppercase">
+              archived
+            </span>
           {/if}
         </label>
       {/each}

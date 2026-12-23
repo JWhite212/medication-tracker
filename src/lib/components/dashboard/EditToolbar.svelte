@@ -57,9 +57,9 @@
       class="-m-1 flex min-w-0 basis-full gap-2 overflow-x-auto p-1"
     >
       {#each PRESET_IDS as id (id)}
-        <Toggle size="md" class="shrink-0" pressed={active === id} onclick={() => onpreset(id)}
-          >{PRESETS[id].label}</Toggle
-        >
+        <Toggle size="md" class="shrink-0" pressed={active === id} onclick={() => onpreset(id)}>
+          {PRESETS[id].label}
+        </Toggle>
       {/each}
     </div>
     {#if active === null}

@@ -52,8 +52,10 @@
         class="rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap {toneClass(
           toneOf(SEVERITY[sideEffect.severity].status),
           'chip',
-        )}">{sideEffect.name} · {SEVERITY[sideEffect.severity].word}</span
+        )}"
       >
+        {sideEffect.name} · {SEVERITY[sideEffect.severity].word}
+      </span>
     </div>
   {/if}
 </div>

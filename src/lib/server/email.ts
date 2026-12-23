@@ -3,14 +3,10 @@ import { publicBaseUrl } from "$lib/server/public-base-url";
 import { lastLoggedPhrase } from "$lib/utils/time";
 
 export type EmailErrorReason =
-  | "not_configured"
-  | "provider_error"
-  | "invalid_sender_domain"
-  | "rate_limited";
+  "not_configured" | "provider_error" | "invalid_sender_domain" | "rate_limited";
 
 export type EmailResult =
-  | { ok: true; id?: string }
-  | { ok: false; reason: EmailErrorReason; message: string };
+  { ok: true; id?: string } | { ok: false; reason: EmailErrorReason; message: string };
 
 const PLACEHOLDER_FROM = /noreply@example\.com/i;
 

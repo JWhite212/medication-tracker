@@ -163,8 +163,10 @@
         variant="secondary"
         class="border-dashed"
         bind:ref={addSecondaryButton}
-        onclick={addSecondary}><span aria-hidden="true" class="text-lg">+</span></IconButton
+        onclick={addSecondary}
       >
+        <span aria-hidden="true" class="text-lg">+</span>
+      </IconButton>
     {/if}
   </div>
 
@@ -193,8 +195,10 @@
           label="Remove secondary colour"
           size="sm"
           variant="secondary"
-          onclick={removeSecondary}><span aria-hidden="true">&times;</span></IconButton
+          onclick={removeSecondary}
         >
+          <span aria-hidden="true">&times;</span>
+        </IconButton>
       </div>
     </fieldset>
 

@@ -32,8 +32,10 @@
       <!-- bg-surface-overlay is Button secondary's hover, drawn as the cursor lands -->
       <span
         use:mark={"x.download"}
-        class="{stageButton('secondary')} {hover ? 'bg-surface-overlay' : ''}">Download Export</span
+        class="{stageButton('secondary')} {hover ? 'bg-surface-overlay' : ''}"
       >
+        Download Export
+      </span>
       <span class={stageButton("secondary")}>Download Full Backup (JSON)</span>
     </div>
     <p class="text-text-muted mt-3 text-xs">

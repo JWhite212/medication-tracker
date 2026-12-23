@@ -163,8 +163,10 @@
           <Button
             variant="secondary"
             aria-describedby="wipe-doses-description"
-            onclick={doseHistory.show}>Delete dose history</Button
+            onclick={doseHistory.show}
           >
+            Delete dose history
+          </Button>
         {:else}
           <p class="text-text-muted text-sm">{doseHistorySummary({ doses: 0, medications: 0 })}</p>
         {/if}
@@ -189,8 +191,10 @@
           <Button
             variant="secondary"
             aria-describedby="wipe-archived-description"
-            onclick={archived.show}>Delete archived medications</Button
+            onclick={archived.show}
           >
+            Delete archived medications
+          </Button>
         {:else}
           <p class="text-text-muted text-sm">
             {archivedMedicationsSummary({ medications: 0, doses: 0 })}
@@ -207,8 +211,10 @@
         <Button
           variant="secondary"
           href="/settings/data"
-          aria-describedby="delete-account-description">Go to delete account</Button
+          aria-describedby="delete-account-description"
         >
+          Go to delete account
+        </Button>
       </div>
     </div>
   </GlassCard>

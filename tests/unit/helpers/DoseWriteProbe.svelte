@@ -28,7 +28,7 @@
   {#each Object.entries(fields) as [name, value] (name)}
     <input type="hidden" {name} {value} />
   {/each}
-  <button type="submit" aria-disabled={write.busy ? "true" : undefined} onkeydown={write.onkeydown}
-    >Write</button
-  >
+  <button type="submit" aria-disabled={write.busy ? "true" : undefined} onkeydown={write.onkeydown}>
+    Write
+  </button>
 </form>

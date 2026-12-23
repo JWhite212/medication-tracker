@@ -141,9 +141,10 @@
         bind:ref={() => removeButtons[name] ?? null, (el) => (removeButtons[name] = el)}
         aria-label="Remove {name}"
         onclick={() => removeCustom(name)}
-        ><span class="min-w-0 truncate">{name}</span>
-        <span aria-hidden="true">&times;</span></Button
       >
+        <span class="min-w-0 truncate">{name}</span>
+        <span aria-hidden="true">&times;</span>
+      </Button>
     {/each}
   </div>
 

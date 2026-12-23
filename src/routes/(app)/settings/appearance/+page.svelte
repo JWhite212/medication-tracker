@@ -439,8 +439,10 @@
         <Toggle
           pressed={option.hours === confirmedTimeSince}
           submit={{ name: "timeSinceDaysFromHours", value: String(option.hours) }}
-          aria-disabled={timeSinceSaving ? "true" : undefined}>{option.label}</Toggle
+          aria-disabled={timeSinceSaving ? "true" : undefined}
         >
+          {option.label}
+        </Toggle>
       {/each}
     </div>
     <p class="text-text-muted mt-1 text-xs">
@@ -500,9 +502,9 @@
                   class="border-text-primary peer-focus-visible:ring-accent-ink block h-8 w-8 rounded-full border-2 border-transparent transition-transform peer-checked:scale-110 peer-checked:border-2 peer-focus-visible:ring-2 hover:scale-110"
                   style="background-color: {colour}"
                 ></span>
-                <span class="sr-only"
-                  >{entryFor("accentColor").optionLabelTemplate.replace("{value}", colour)}</span
-                >
+                <span class="sr-only">
+                  {entryFor("accentColor").optionLabelTemplate.replace("{value}", colour)}
+                </span>
               </label>
             {/each}
           </div>
@@ -546,9 +548,9 @@
             {/each}
           </select>
           {#if !hydrated}
-            <Button variant="primary" size="sm" type="submit" class="mt-2"
-              >Save {entry.label.toLowerCase()}</Button
-            >
+            <Button variant="primary" size="sm" type="submit" class="mt-2">
+              Save {entry.label.toLowerCase()}
+            </Button>
             {@const feedback = noJsFeedback(entry.key)}
             {#if feedback}
               <Alert tone={feedback.ok ? "happened" : "wrong"} title={feedback.text} class="mt-2" />
@@ -596,8 +598,9 @@
           />
         </div>
         {#if !hydrated}
-          <Button variant="primary" size="sm" type="submit" class="mt-2">Save motion setting</Button
-          >
+          <Button variant="primary" size="sm" type="submit" class="mt-2">
+            Save motion setting
+          </Button>
           {@const feedback = noJsFeedback("reducedMotion")}
           {#if feedback}
             <Alert tone={feedback.ok ? "happened" : "wrong"} title={feedback.text} class="mt-2" />

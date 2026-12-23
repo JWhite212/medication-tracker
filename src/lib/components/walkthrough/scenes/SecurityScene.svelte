@@ -44,8 +44,10 @@
           class="{toneClass(
             toneOf('state'),
             'chip',
-          )} rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap">Enabled</span
+          )} rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap"
         >
+          Enabled
+        </span>
         <p class="text-text-secondary text-sm">
           Your account is protected with two-factor authentication.
         </p>
@@ -73,8 +75,9 @@
               {#if session.current}
                 <span
                   class="bg-accent/10 text-accent-ink rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap"
-                  >Current</span
                 >
+                  Current
+                </span>
               {/if}
             </div>
             <p class="text-text-muted text-xs">Expires {session.expires}</p>

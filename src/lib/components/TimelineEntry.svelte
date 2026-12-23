@@ -185,8 +185,11 @@
             class="ml-2 rounded-md px-2 py-0.5 text-xs font-semibold {toneClass(
               toneOf(chip.status),
               'chip',
-            )}"><span aria-hidden="true">{chip.glyph}</span> {chip.word}</span
+            )}"
           >
+            <span aria-hidden="true">{chip.glyph}</span>
+            {chip.word}
+          </span>
         {/if}
       </p>
     </div>
@@ -194,9 +197,9 @@
     <div
       class="order-last flex basis-full items-center gap-4 pl-7 text-sm sm:order-none sm:basis-auto sm:pl-0"
     >
-      <span class="text-text-secondary"
-        >{formatUserTime(new Date(dose.takenAt), timezone, timeFormat)}</span
-      >
+      <span class="text-text-secondary">
+        {formatUserTime(new Date(dose.takenAt), timezone, timeFormat)}
+      </span>
       <span class="text-text-secondary font-medium">
         <TimeSince date={new Date(dose.takenAt)} daysFromHours={timeSinceDaysFromHours} />
       </span>

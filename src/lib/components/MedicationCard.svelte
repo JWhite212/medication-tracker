@@ -142,8 +142,9 @@
           <p class="font-medium">{medication.name}</p>
           <p class="text-text-secondary text-sm">
             {formatDosage(medication.dosageAmount, medication.dosageUnit)} &middot; {medication.form}
-            <span class="bg-glass ml-2 rounded-full px-2 py-0.5 text-xs">{medication.category}</span
-            >
+            <span class="bg-glass ml-2 rounded-full px-2 py-0.5 text-xs">
+              {medication.category}
+            </span>
           </p>
         </div>
       </div>
@@ -164,9 +165,9 @@
             <span
               data-stock-chip
               class="rounded-md px-2 py-1 text-xs font-semibold {toneClass(chip.tone, 'chip')}"
-              >{#if chip.glyph}<span aria-hidden="true">{chip.glyph}</span
-                >{" "}{/if}{chip.text}</span
             >
+              {#if chip.glyph}<span aria-hidden="true">{chip.glyph}</span>{" "}{/if}{chip.text}
+            </span>
             <!-- eslint-enable svelte/no-useless-mustaches -->
           {/if}
         </div>
@@ -176,12 +177,12 @@
     <!-- Stats row -->
     <div class="text-text-secondary mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
       {#if medication.lastTakenAt}
-        <span
-          >Last taken: <TimeSince
+        <span>
+          Last taken: <TimeSince
             date={medication.lastTakenAt}
             daysFromHours={timeSinceDaysFromHours}
-          /></span
-        >
+          />
+        </span>
       {:else}
         <span>Never taken</span>
       {/if}

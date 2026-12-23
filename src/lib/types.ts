@@ -86,11 +86,7 @@ export type RefillForecastEntry = {
 
 /** First matching predicate wins, in this order: as-needed-only, due, caught-up, all-done, none-today. */
 export type DashboardStatusKind =
-  | "due"
-  | "caught-up"
-  | "all-done"
-  | "none-today"
-  | "as-needed-only";
+  "due" | "caught-up" | "all-done" | "none-today" | "as-needed-only";
 
 export type DashboardStatus = {
   kind: DashboardStatusKind;

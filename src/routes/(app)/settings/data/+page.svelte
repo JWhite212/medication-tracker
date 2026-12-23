@@ -41,9 +41,9 @@
 
     <form method="POST" action="?/updateFormat" use:enhance class="space-y-4">
       <div>
-        <label for="exportFormat" class="mb-1 block text-sm font-medium"
-          >Default Export Format</label
-        >
+        <label for="exportFormat" class="mb-1 block text-sm font-medium">
+          Default Export Format
+        </label>
         <select
           id="exportFormat"
           name="exportFormat"
@@ -82,9 +82,13 @@
     <p id="delete-account-description" class="text-text-secondary mb-4 text-sm">
       Permanently delete your account and all associated data. This action cannot be undone.
     </p>
-    <Button variant="secondary" aria-describedby="delete-account-description" onclick={account.show}
-      >Delete My Account</Button
+    <Button
+      variant="secondary"
+      aria-describedby="delete-account-description"
+      onclick={account.show}
     >
+      Delete My Account
+    </Button>
   </GlassCard>
 </div>
 

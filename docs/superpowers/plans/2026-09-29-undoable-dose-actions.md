@@ -634,10 +634,7 @@ with:
 // list in docs/api-v1-contract.md. tests/unit/inventory-event-types.test.ts
 // holds the first three.
 export type InventoryEventType =
-  | "dose_taken"
-  | "dose_deleted"
-  | "dose_restored"
-  | "dose_quantity_updated";
+  "dose_taken" | "dose_deleted" | "dose_restored" | "dose_quantity_updated";
 ```
 
 In the same file, inside `inventoryEvents`, replace:
@@ -8183,18 +8180,18 @@ Expected: PASS, with 37 tests.
 
 Every mutation is in `src/lib/server/doses.ts`. Run the command, confirm the named test fails, restore the line, then re-run. Expected after each restore: PASS.
 
-| #   | Break this                                                                                                                                                                           | Command                                                                                            | Test(s) that must fail                                                                                                                                                                                |
+| # | Break this | Command | Test(s) that must fail |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| B1  | In `logDoseAtSlot`, delete the whole `if (existing) { throw new SlotAlreadyTakenError(…) }` block                                                                                    | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "double tap writes and decrements once"` | `refuses a second post at one slot as already taken, so a double tap writes and decrements once`. It now rejects with `SlotTargetChangedError`.                                                       |
-| B2  | In `logDoseAtSlot`, change `if (rows.get(slotIso)?.tookItAt !== slotIso) {` to `if (false) {`                                                                                        | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "Took it at"`                            | `refuses a stale second device: …`, `refuses Took it at over a slot a skip already resolved — remove the skip first`, `names the slot to the millisecond — 1ms off is no row, and nothing is written` |
-| B3  | In `logDoseAtSlot`'s `insertTakenDose` call, change `quantity: 1,` to `quantity: 2,` (the "pass the posted quantity" mutation, made at the only place a quantity can enter)          | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "writes one ×1 taken dose"`              | `writes one ×1 taken dose at the slot's instant, logged at the tap, with the stock bookkeeping`                                                                                                       |
-| B4  | In `logDoseAtSlot`'s `insertTakenDose` call, change `notes: notes ?? null,` to `notes: null,`                                                                                        | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "keeps the notes"`                       | `keeps the notes and side effects the row was posted with`                                                                                                                                            |
-| B5  | In `skipDoseForSlot`, replace `const skipAt = rows.get(forSlotIso)?.skipAt ?? null;` with `const skipAt: string                                                                      | null = forSlotIso;`, which trusts the page                                                         | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "Skip"`                                                                                                                                     | `skips a slot still ahead at the server's min(slot, now)…`, `refuses a second Skip at one slot…`, `refuses a stale Skip…`, `refuses to skip a slot Took it at already resolved`, `refuses a pre-deploy page's takenAt-only Skip on a slot still ahead…` |
-| B6  | In `lockSlotMedication`, delete the `if (med.isArchived) { … }` block                                                                                                                | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "archived"`                              | both `finds nothing to honour on an archived medication…` cases, and `finds no target on an archived medication…`                                                                                     |
-| B7  | In `lockSlotMedication`, delete `.for("update")`                                                                                                                                     | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "locks the medication once"`             | `Log now locks…`, `Took it at locks…`, `Skip locks…`                                                                                                                                                  |
-| B8  | In `logDoseAtSlot`, move the `const [existing] = await tx.select({ id: doseLogs.id })…limit(1);` statement above `const med = await lockSlotMedication(…)`                           | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "Took it at locks the medication once"`  | `Took it at locks the medication once, before any dose_logs statement`                                                                                                                                |
-| B9  | In `skipDoseForSlot`, move `const loggedAt = new Date();` to the line above `return dbTx.transaction(`. Then do the same in `logDoseAtSlot`, then in `logDoseForSlot`, one at a time | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "loggedAt"`                              | `Skip's loggedAt`, then `Took it at's loggedAt`, then `Log now's loggedAt, while takenAt keeps the action's now`. Each reads `TAP`, not `LATER`.                                                      |
-| B10 | In `recomputeSlotActions`'s dose read, delete `eq(doseLogs.medicationId, med.id),`                                                                                                   | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "not refused by the other's taken dose"` | `Skip for one is not refused by the other's taken dose at that instant`                                                                                                                               |
+| B1 | In `logDoseAtSlot`, delete the whole `if (existing) { throw new SlotAlreadyTakenError(…) }` block | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "double tap writes and decrements once"` | `refuses a second post at one slot as already taken, so a double tap writes and decrements once`. It now rejects with `SlotTargetChangedError`. |
+| B2 | In `logDoseAtSlot`, change `if (rows.get(slotIso)?.tookItAt !== slotIso) {` to `if (false) {` | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "Took it at"` | `refuses a stale second device: …`, `refuses Took it at over a slot a skip already resolved — remove the skip first`, `names the slot to the millisecond — 1ms off is no row, and nothing is written` |
+| B3 | In `logDoseAtSlot`'s `insertTakenDose` call, change `quantity: 1,` to `quantity: 2,` (the "pass the posted quantity" mutation, made at the only place a quantity can enter) | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "writes one ×1 taken dose"` | `writes one ×1 taken dose at the slot's instant, logged at the tap, with the stock bookkeeping` |
+| B4 | In `logDoseAtSlot`'s `insertTakenDose` call, change `notes: notes ?? null,` to `notes: null,` | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "keeps the notes"` | `keeps the notes and side effects the row was posted with` |
+| B5 | In `skipDoseForSlot`, replace `const skipAt = rows.get(forSlotIso)?.skipAt ?? null;` with `const skipAt: string                                                                      | null = forSlotIso;`, which trusts the page | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "Skip"` | `skips a slot still ahead at the server's min(slot, now)…`, `refuses a second Skip at one slot…`, `refuses a stale Skip…`, `refuses to skip a slot Took it at already resolved`, `refuses a pre-deploy page's takenAt-only Skip on a slot still ahead…` |
+| B6 | In `lockSlotMedication`, delete the `if (med.isArchived) { … }` block | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "archived"` | both `finds nothing to honour on an archived medication…` cases, and `finds no target on an archived medication…` |
+| B7 | In `lockSlotMedication`, delete `.for("update")` | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "locks the medication once"` | `Log now locks…`, `Took it at locks…`, `Skip locks…` |
+| B8 | In `logDoseAtSlot`, move the `const [existing] = await tx.select({ id: doseLogs.id })…limit(1);` statement above `const med = await lockSlotMedication(…)` | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "Took it at locks the medication once"` | `Took it at locks the medication once, before any dose_logs statement` |
+| B9 | In `skipDoseForSlot`, move `const loggedAt = new Date();` to the line above `return dbTx.transaction(`. Then do the same in `logDoseAtSlot`, then in `logDoseForSlot`, one at a time | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "loggedAt"` | `Skip's loggedAt`, then `Took it at's loggedAt`, then `Log now's loggedAt, while takenAt keeps the action's now`. Each reads `TAP`, not `LATER`. |
+| B10 | In `recomputeSlotActions`'s dose read, delete `eq(doseLogs.medicationId, med.id),` | `npx vitest run tests/unit/pg/dose-slot-writes.test.ts -t "not refused by the other's taken dose"` | `Skip for one is not refused by the other's taken dose at that instant` |
 
 ---
 
@@ -12794,15 +12791,18 @@ Replace the whole of `src/lib/components/ui/Toast.svelte` with:
         aria-labelledby="undo-word-{offer.id} undo-message-{offer.id}"
         aria-disabled={offer.running ? "true" : undefined}
         onclick={pressUndo}
-        ><span id="undo-word-{offer.id}">{offer.running ? "Undoing…" : "Undo"}</span></button
       >
+        <span id="undo-word-{offer.id}">{offer.running ? "Undoing…" : "Undo"}</span>
+      </button>
       <button
         type="button"
         class="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-base aria-disabled:cursor-not-allowed"
         aria-label="Dismiss"
         aria-disabled={offer.running ? "true" : undefined}
-        onclick={dismissUndo}><span aria-hidden="true">×</span></button
+        onclick={dismissUndo}
       >
+        <span aria-hidden="true">×</span>
+      </button>
       {#if offer.note}
         <p class="basis-full text-sm">{offer.note}</p>
       {/if}
@@ -13103,9 +13103,9 @@ Create `tests/unit/helpers/DoseWriteProbe.svelte`:
   {#each Object.entries(fields) as [name, value] (name)}
     <input type="hidden" {name} {value} />
   {/each}
-  <button type="submit" aria-disabled={write.busy ? "true" : undefined} onkeydown={write.onkeydown}
-    >Write</button
-  >
+  <button type="submit" aria-disabled={write.busy ? "true" : undefined} onkeydown={write.onkeydown}>
+    Write
+  </button>
 </form>
 ```
 
@@ -14485,21 +14485,23 @@ Replace the whole of `src/lib/components/dashboard/DoseActionForm.svelte` with:
           ? 'invisible'
           : ''}"
         aria-hidden={write.pending ? "true" : undefined}
-        >{@render children?.()}<span
-          >{label}{#if srContext}<span class="sr-only">{srContext}</span>{/if}</span
-        ></span
       >
+        {@render children?.()}<span>
+          {label}{#if srContext}<span class="sr-only">{srContext}</span>{/if}
+        </span>
+      </span>
       <span
         data-part="pending"
         class="col-start-1 row-start-1 inline-flex items-center justify-center gap-2 {write.pending
           ? ''
           : 'invisible'}"
         aria-hidden={write.pending ? undefined : "true"}
-        ><span
+      >
+        <span
           class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
           aria-hidden="true"
-        ></span>{pendingLabel}</span
-      >
+        ></span>{pendingLabel}
+      </span>
     </span>
   </button>
 </form>
@@ -15304,15 +15306,18 @@ Replace the whole of `src/lib/components/ui/Toast.svelte` with:
         aria-labelledby="undo-word-{offer.id} undo-message-{offer.id}"
         aria-disabled={offer.running ? "true" : undefined}
         onclick={pressUndo}
-        ><span id="undo-word-{offer.id}">{offer.running ? "Undoing…" : "Undo"}</span></button
       >
+        <span id="undo-word-{offer.id}">{offer.running ? "Undoing…" : "Undo"}</span>
+      </button>
       <button
         type="button"
         class="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-base aria-disabled:cursor-not-allowed"
         aria-label="Dismiss"
         aria-disabled={offer.running ? "true" : undefined}
-        onclick={dismissUndo}><span aria-hidden="true">×</span></button
+        onclick={dismissUndo}
       >
+        <span aria-hidden="true">×</span>
+      </button>
       {#if offer.note}
         <p class="basis-full text-sm">{offer.note}</p>
       {/if}
@@ -15848,8 +15853,9 @@ Replace the whole of `src/lib/components/dashboard/DoneList.svelte` with:
                row after the reload has re-rendered it. -->
           <li data-dose-id={row.dose.id} class="flex min-h-11 items-center gap-3 py-1">
             <span class="text-text-secondary min-w-14 shrink-0 text-sm tabular-nums">
-              {#if row.dayLabel === "yesterday"}<span class="block text-xs">Yesterday</span
-                >{/if}{v.time}
+              {#if row.dayLabel === "yesterday"}<span class="block text-xs">
+                  Yesterday
+                </span>{/if}{v.time}
             </span>
             <StatusMarker state={row.dose.status} />
             <MedicationGlyph
@@ -15860,9 +15866,9 @@ Replace the whole of `src/lib/components/dashboard/DoneList.svelte` with:
             />
             <div class="min-w-0 flex-1">
               <p class="flex min-w-0 items-baseline gap-2 text-sm">
-                <span class="text-text-primary truncate font-medium"
-                  >{row.dose.medication.name}</span
-                >
+                <span class="text-text-primary truncate font-medium">
+                  {row.dose.medication.name}
+                </span>
                 <span class="text-text-secondary shrink-0">{v.dose}</span>
                 {#if v.statusWord}
                   <span class="text-text-secondary shrink-0">{v.statusWord}</span>
@@ -15878,8 +15884,9 @@ Replace the whole of `src/lib/components/dashboard/DoneList.svelte` with:
                 data-edit
                 class="border-border-strong text-text-primary hover:bg-surface-overlay h-11 shrink-0 rounded-lg border px-3 text-sm font-medium"
                 onclick={() => onedit(row.dose)}
-                >Edit<span class="sr-only">: {v.label} dose taken at {v.when}</span></button
               >
+                Edit<span class="sr-only">: {v.label} dose taken at {v.when}</span>
+              </button>
             {:else}
               <DoseActionForm
                 class="shrink-0"
@@ -18311,9 +18318,9 @@ Replace the whole of `src/lib/components/TimelineEntry.svelte` with:
     <div
       class="order-last flex basis-full items-center gap-4 pl-7 text-sm sm:order-none sm:basis-auto sm:pl-0"
     >
-      <span class="text-text-secondary"
-        >{formatUserTime(new Date(dose.takenAt), timezone, timeFormat)}</span
-      >
+      <span class="text-text-secondary">
+        {formatUserTime(new Date(dose.takenAt), timezone, timeFormat)}
+      </span>
       <span class="text-accent-ink font-medium">
         <TimeSince date={new Date(dose.takenAt)} />
       </span>

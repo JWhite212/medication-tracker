@@ -160,12 +160,12 @@ vi.mock("$lib/server/preferences", () => ({
   getOrCreatePreferences: (userId: string) => getOrCreatePreferences(userId),
 }));
 
-const wipeDoseHistory = vi.fn(
-  async (_userId: string): Promise<{ deleted: number }> => ({ deleted: 5 }),
-);
-const wipeArchivedMedications = vi.fn(
-  async (_userId: string): Promise<{ deleted: number }> => ({ deleted: 2 }),
-);
+const wipeDoseHistory = vi.fn(async (_userId: string): Promise<{ deleted: number }> => ({
+  deleted: 5,
+}));
+const wipeArchivedMedications = vi.fn(async (_userId: string): Promise<{ deleted: number }> => ({
+  deleted: 2,
+}));
 vi.mock("$lib/server/api/wipe", () => ({
   wipeDoseHistory: (userId: string) => wipeDoseHistory(userId),
   wipeArchivedMedications: (userId: string) => wipeArchivedMedications(userId),

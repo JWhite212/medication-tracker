@@ -196,9 +196,9 @@
     <div class="min-w-0">
       <p id={nameId} class="flex min-w-0 items-baseline gap-2">
         <span class="text-text-primary text-base font-semibold">{card.name}</span>
-        <span class="text-text-secondary truncate text-sm"
-          >{formatDosage(card.dosageAmount, card.dosageUnit)}</span
-        >
+        <span class="text-text-secondary truncate text-sm">
+          {formatDosage(card.dosageAmount, card.dosageUnit)}
+        </span>
       </p>
       <p class="text-text-primary text-sm">{topView.status}</p>
     </div>

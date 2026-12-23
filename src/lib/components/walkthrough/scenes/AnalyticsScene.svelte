@@ -222,9 +222,10 @@
       </div>
       <div class="text-text-secondary flex flex-wrap gap-x-4 gap-y-1 text-xs">
         {#each legend as { label, value, dot } (label)}
-          <span class="flex items-center gap-1.5"
-            ><span class="h-2 w-2 rounded-full {dot}"></span>{label} {value}</span
-          >
+          <span class="flex items-center gap-1.5">
+            <span class="h-2 w-2 rounded-full {dot}"></span>{label}
+            {value}
+          </span>
         {/each}
         <span class="text-text-muted ml-auto">{STATUS_BREAKDOWN.expectedTotal} expected</span>
       </div>

@@ -226,16 +226,12 @@ function buildDoneRows(
       (a, b) =>
         a.takenAt.getTime() - b.takenAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     )
-    .map(
-      (d): DoneRow => ({
-        key: d.id,
-        dose: d,
-        covers: (covers.get(d.id) ?? [])
-          .sort((x, y) => x - y)
-          .map((t) => new Date(t).toISOString()),
-        dayLabel: d.takenAt.getTime() < todayStartMs ? "yesterday" : null,
-      }),
-    );
+    .map((d): DoneRow => ({
+      key: d.id,
+      dose: d,
+      covers: (covers.get(d.id) ?? []).sort((x, y) => x - y).map((t) => new Date(t).toISOString()),
+      dayLabel: d.takenAt.getTime() < todayStartMs ? "yesterday" : null,
+    }));
 }
 
 /**

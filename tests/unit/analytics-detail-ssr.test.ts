@@ -363,6 +363,38 @@ describe("the analytics page with every detail section", () => {
     ]);
   });
 
+  // jsdom lays nothing out, so these hold the markup the phone layout depends
+  // on. At 375px the cards are 279px wide: a 20rem floor hid Saturday, a 28rem
+  // one hid the afternoon, and fixed 10px cells overflowed the grid by 13px.
+  it("gives no chart a minimum width, so each one fits its card on a phone", () => {
+    expect(html).not.toMatch(/min-width/);
+    for (const heading of ["Day of Week Distribution", "Time of Day Distribution"]) {
+      const row = cardOf(doc, heading).querySelector('div.flex[class*="gap-"]')!;
+      for (const column of row.children) expect([...column.classList]).toContain("min-w-0");
+    }
+    const cell = cardOf(doc, "Week at a glance").querySelector('[role="img"] div.h-4')!;
+    expect([...cell.classList]).toEqual(expect.arrayContaining(["flex-1", "min-w-0"]));
+    expect([...cell.classList]).not.toContain("w-2.5");
+  });
+
+  it("keeps a medication's figures off the wrapping line", () => {
+    const summary = cardOf(doc, "Medication detail").querySelector("summary")!;
+    expect([...summary.classList]).not.toContain("flex-wrap");
+    const [, names, figures, chevron] = [...summary.children];
+    expect([...names.classList]).toEqual(
+      expect.arrayContaining(["flex-wrap", "min-w-0", "flex-1"]),
+    );
+    expect([...figures.classList]).toContain("shrink-0");
+    expect([...chevron.classList]).toContain("shrink-0");
+  });
+
+  it("makes the date inputs and the table disclosure 44px targets", () => {
+    for (const input of doc.querySelectorAll('input[type="date"]'))
+      expect([...input.classList]).toContain("h-11");
+    const summary = cardOf(doc, "Week at a glance").querySelector("summary")!;
+    expect([...summary.classList]).toContain("py-3.5");
+  });
+
   it("uses no status colour: every section reports and none judges", () => {
     expect(html.match(STATUS_TOKEN) ?? []).toEqual([]);
   });

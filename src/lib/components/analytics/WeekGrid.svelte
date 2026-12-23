@@ -48,13 +48,13 @@
       )}.
     </p>
     <div class="overflow-x-auto">
-      <div role="img" aria-label={summary} class="w-max">
+      <div role="img" aria-label={summary} class="w-full sm:w-max">
         {#each grid as row, dow (dow)}
           <div class="flex items-center gap-px pb-px">
             <span class="text-text-muted w-7 shrink-0 text-[10px]">{WEEKDAY_SHORT[dow]}</span>
             {#each row as count, hour (hour)}
               <div
-                class="h-4 w-2.5 rounded-xs sm:w-4"
+                class="h-4 min-w-0 flex-1 rounded-xs sm:w-4 sm:flex-none"
                 style="background: {LEVELS[gridLevel(count, busiest.count)]}"
                 title="{WEEKDAY_SHORT[dow]} {hh(hour)}: {count}"
               ></div>
@@ -64,18 +64,21 @@
         <div class="flex gap-px pt-1" aria-hidden="true">
           <span class="w-7 shrink-0"></span>
           {#each HOURS as hour (hour)}
-            <span class="text-text-muted w-2.5 text-[10px] sm:w-4">
+            <span
+              class="text-text-muted min-w-0 flex-1 text-[10px] whitespace-nowrap sm:w-4 sm:flex-none"
+            >
               {hour % 6 === 0 ? hour : ""}
             </span>
           {/each}
         </div>
       </div>
     </div>
-    <details class="mt-4 text-sm">
-      <summary class="text-text-secondary cursor-pointer text-xs"
+    <!-- py-3.5 round a 16px line makes the summary a 44px target. -->
+    <details class="mt-1 text-sm">
+      <summary class="text-text-secondary cursor-pointer py-3.5 text-xs"
         >Show the counts as a table</summary
       >
-      <table class="mt-2 w-full max-w-xs text-xs">
+      <table class="w-full max-w-xs text-xs">
         <thead>
           <tr class="text-text-muted text-left">
             <th scope="col" class="pb-1 font-medium">Day</th>

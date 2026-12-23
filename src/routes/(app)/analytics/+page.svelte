@@ -190,7 +190,7 @@
         aria-label="From date"
         value={data.from}
         onchange={(e) => setDateRange("from", e.currentTarget.value)}
-        class="border-border-strong bg-surface-raised text-text-primary rounded-lg border px-3 py-1.5 text-sm"
+        class="border-border-strong bg-surface-raised text-text-primary h-11 min-w-0 rounded-lg border px-3 text-sm"
       />
       <span class="text-text-muted text-xs">to</span>
       <input
@@ -198,7 +198,7 @@
         aria-label="To date"
         value={data.to}
         onchange={(e) => setDateRange("to", e.currentTarget.value)}
-        class="border-border-strong bg-surface-raised text-text-primary rounded-lg border px-3 py-1.5 text-sm"
+        class="border-border-strong bg-surface-raised text-text-primary h-11 min-w-0 rounded-lg border px-3 text-sm"
       />
     </div>
   </div>
@@ -334,12 +334,14 @@
 
   <GlassCard>
     <h2 id="patterns" class="mb-4 scroll-mt-6 text-lg font-semibold">Day of Week Distribution</h2>
-    <div class="overflow-x-auto">
-      <div class="flex h-32 gap-2" style="min-width: 20rem">
+    <!-- No minimum width: seven bars fit a 320px phone, and a wider floor hid
+         Saturday behind a sideways scroll. -->
+    <div>
+      <div class="flex h-32 gap-1 sm:gap-2">
         {#each Array.from({ length: 7 }, (_, i) => i) as dow}
           {@const count =
             data.dayOfWeek.find((d: { dayOfWeek: number }) => d.dayOfWeek === dow)?.count ?? 0}
-          <div class="flex h-full flex-1 flex-col items-center justify-end gap-1">
+          <div class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
             <div
               role="img"
               aria-label="{DAY_LABELS[dow]}: {count} dose{count === 1 ? '' : 's'}"
@@ -365,12 +367,15 @@
           : ""}
       </p>
     {/if}
-    <div class="overflow-x-auto">
-      <div class="flex h-36 gap-1" style="min-width: 28rem">
+    <!-- The 24 bars share the card's width (min-w-0 keeps a labelled column
+         as narrow as its neighbours). A 28rem floor put the afternoon and
+         evening off-screen on a phone. -->
+    <div>
+      <div class="flex h-36 gap-px sm:gap-1">
         {#each Array.from({ length: 24 }, (_, i) => i) as hour}
           {@const count = data.hourly.find((h: { hour: number }) => h.hour === hour)?.count ?? 0}
           {@const scheduled = data.scheduledHours.includes(hour)}
-          <div class="flex h-full flex-1 flex-col items-center justify-end gap-1">
+          <div class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
             <!-- Decorative duplicate: the bar's own label already ends in
                  ", scheduled time". Unhidden this announced as "black
                  down-pointing triangle" once per scheduled hour. -->

@@ -146,7 +146,7 @@
               {m.adherence !== null ? `${m.adherence}% · ` : ""}{plural(m.takenEvents, "dose")}
             </span>
             <span
-              class="text-text-muted text-xs transition-transform group-open:rotate-180"
+              class="text-text-muted shrink-0 text-xs transition-transform group-open:rotate-180"
               aria-hidden="true"
             >
               ▾

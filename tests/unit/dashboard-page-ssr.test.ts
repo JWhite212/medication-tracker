@@ -229,6 +229,41 @@ const SCHEDULED: Partial<DashboardPageData> = {
   refillForecast: [lowStock],
 };
 
+describe("pause until restocked on the dashboard (SSR)", () => {
+  const elvanse = { medicationId: "elv", name: "Elvanse" };
+
+  it("draws no notice when nothing scheduled is out of stock or paused", () => {
+    const html = renderPage(SCHEDULED).body;
+    expect(html).not.toContain("data-stock-pause-notice");
+  });
+
+  it("offers the pause under what is due and above the account's sections", () => {
+    const html = renderPage({
+      ...SCHEDULED,
+      stockPause: { outOfStock: [elvanse], paused: [] },
+    }).body;
+
+    const notice = html.indexOf("data-stock-pause-notice");
+    expect(html).toContain("Elvanse is out of stock");
+    expect(html).toContain('action="/medications?/pauseOutOfStock"');
+    expect(notice).toBeGreaterThan(headingAt(html, 2, "Due"));
+    expect(notice).toBeLessThan(headingAt(html, 2, "Done today"));
+  });
+
+  it("says where a paused medication went, even when nothing at all is due", () => {
+    // Every scheduled medication paused: no Due block, and the page must still
+    // say why it is empty.
+    const html = renderPage({
+      status: status("none-today"),
+      stockPause: { outOfStock: [], paused: [elvanse] },
+    }).body;
+
+    expect(headingAt(html, 2, "Due")).toBe(-1);
+    expect(html).toContain("Elvanse is paused until restocked");
+    expect(html).toContain('action="/medications?/resumePaused"');
+  });
+});
+
 describe("dashboard page composition (SSR)", () => {
   it("orders a scheduled account's page by what the user has to do", () => {
     const html = renderPage(SCHEDULED).body;

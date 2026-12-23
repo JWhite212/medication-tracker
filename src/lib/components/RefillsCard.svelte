@@ -123,11 +123,17 @@
             style="background-color: {entry.colour}"
             aria-hidden="true"
           ></span>
-          <span class="min-w-0 flex-1 truncate font-medium">{entry.medicationName}</span>
           {#if entry.paused}
             <!-- Paused until restocked: still listed, because it still needs
-                 restocking. Neutral, so the amber stays with the stock label. -->
-            <span data-paused class="text-text-secondary shrink-0 text-xs">Paused</span>
+                 restocking. The word sits under the name, not beside the
+                 stock label, where at 320px it cut the name to three letters.
+                 Neutral, so the amber stays with the stock label. -->
+            <span class="min-w-0 flex-1">
+              <span class="block truncate font-medium">{entry.medicationName}</span>
+              <span data-paused class="text-text-secondary block text-xs">Paused</span>
+            </span>
+          {:else}
+            <span class="min-w-0 flex-1 truncate font-medium">{entry.medicationName}</span>
           {/if}
           <span class="shrink-0 text-xs {refillLabelClass(tone)}">
             <!-- The space is an expression because Svelte drops a literal one at an {#if} edge. -->

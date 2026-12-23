@@ -280,7 +280,9 @@
       </button>
     </form>
     {#if outOfStock}
-      <!-- md, not sm: 44px, like Log above it. -->
+      <!-- md, not sm: 44px, like Log above it. No pending words, only the
+           spinner: the label and the pending label share one cell, and
+           "Pausing…" made this column 145px of a 320px card. -->
       <form
         method="POST"
         action={paused ? "/medications?/resume" : "/medications?/pause"}
@@ -290,7 +292,7 @@
         <Button
           type="submit"
           pending={pauseForm.pending}
-          pendingLabel={paused ? "Resuming…" : "Pausing…"}
+          pendingLabel=""
           aria-label={paused
             ? `Resume ${medication.name}`
             : `Pause ${medication.name} until restocked`}

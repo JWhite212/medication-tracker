@@ -207,7 +207,7 @@ describe("RefillsCard", () => {
     // A real rule, and one that replaces the tint: the :hover selector
     // outranks the row's plain bg- class.
     expect(await compiledRule("hover:bg-glass-hover")).toMatch(
-      /&:hover \{[^}]*background-color: var\(--color-glass-hover\)/,
+      /:hover \{[^}]*background-color: var\(--color-glass-hover\)/,
     );
   });
 

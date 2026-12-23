@@ -348,18 +348,18 @@ describe("every primitive in the gallery", () => {
       );
     }
     expect(await compiledRule("focus-visible:outline-2")).toMatch(
-      /&:focus-visible \{[^}]*outline-width: 2px/,
+      /:focus-visible \{[^}]*outline-width: 2px/,
     );
     expect(await compiledRule("focus-visible:outline-offset-2")).toMatch(
-      /&:focus-visible \{[^}]*outline-offset: 2px/,
+      /:focus-visible \{[^}]*outline-offset: 2px/,
     );
     expect(await compiledRule("focus-visible:outline-accent-ink")).toMatch(
-      /&:focus-visible \{[^}]*outline-color: var\(--color-accent-ink\)/,
+      /:focus-visible \{[^}]*outline-color: var\(--color-accent-ink\)/,
     );
     expect(await compiledRule("aria-disabled:opacity-50")).toMatch(
-      /&\[aria-disabled="true"\] \{[^}]*opacity: 50%/,
+      /\[aria-disabled="true"\] \{[^}]*opacity: 50%/,
     );
-    expect(await compiledRule("disabled:opacity-50")).toMatch(/&:disabled \{[^}]*opacity: 50%/);
+    expect(await compiledRule("disabled:opacity-50")).toMatch(/:disabled \{[^}]*opacity: 50%/);
   });
 
   // `class` is appended after the recipe, but which of two clashing utilities

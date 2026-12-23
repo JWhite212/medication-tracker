@@ -30,16 +30,46 @@ export async function compiledCss(candidates: string[]): Promise<string> {
  * compiled CSS rather than the class string is the point: an arbitrary
  * variant with a typo is still a perfectly good class name, it just produces
  * no CSS, and a test of the string would pass while the controls never hid.
+ *
+ * Tailwind 4.3 emits flat CSS: a variant becomes part of the selector
+ * (`.x:hover {`) or an at-rule around it, where 4.2 nested both inside the
+ * class. So the result includes every at-rule that encloses the rule, such as
+ * `@media (hover: hover) {`, and a test can still ask what a class depends on.
  */
 export async function compiledRule(candidate: string): Promise<string | null> {
   const css = await compiledCss([candidate]);
-  const selector = "." + candidate.replace(/[^a-zA-Z0-9_-]/g, (c) => `\\${c}`);
-  const start = css.indexOf(`${selector} {`);
-  if (start === -1) return null;
-  let depth = 0;
-  for (let i = css.indexOf("{", start); i < css.length; i++) {
-    if (css[i] === "{") depth++;
-    else if (css[i] === "}" && --depth === 0) return css.slice(start, i + 1);
+  const className = "." + candidate.replace(/[^a-zA-Z0-9_-]/g, (c) => `\\${c}`);
+  const layer = css.indexOf("@layer utilities {");
+  if (layer === -1) return null;
+
+  // Preludes of the blocks open at the current position, outermost first. The
+  // first entry is the utilities layer itself, which is left out of the result.
+  const open: string[] = [];
+  let preludeStart = layer;
+  for (let i = layer; i < css.length; i++) {
+    if (css[i] === ";") {
+      preludeStart = i + 1;
+    } else if (css[i] === "{") {
+      const prelude = css.slice(preludeStart, i).trim();
+      if (!prelude.startsWith("@") && selects(prelude, className)) {
+        const body = css.slice(i, css.indexOf("}", i) + 1);
+        return [...open.slice(1).map((p) => `${p} {`), `${prelude} ${body}`].join("\n");
+      }
+      open.push(prelude);
+      preludeStart = i + 1;
+    } else if (css[i] === "}") {
+      open.pop();
+      preludeStart = i + 1;
+      if (open.length === 0) return null;
+    }
   }
   return null;
+}
+
+/** Whether a selector names this class, and not a longer one it is a prefix of. */
+function selects(selector: string, className: string): boolean {
+  for (let at = selector.indexOf(className); at !== -1; at = selector.indexOf(className, at + 1)) {
+    if (!/[\w\\-]/.test(selector[at + className.length] ?? "")) return true;
+  }
+  return false;
 }

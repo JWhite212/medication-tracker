@@ -133,13 +133,16 @@
               aria-hidden="true"
             ></span>
             <!-- The name and its chips wrap inside their own box, so the figures
-                 and the chevron hold the same place on every row. -->
-            <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                 and the chevron hold the same place on every row. The box never
+                 goes under 5rem, the width of a chip: a chip cannot shrink, and
+                 at 320px it ran over the figures. Below that the figures give
+                 way and wrap instead. -->
+            <span class="flex min-w-20 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
               <span class="text-sm font-medium wrap-anywhere">{m.medicationName}</span>
               {#if m.kind === "as-needed"}<span class={CHIP}>As needed</span>{/if}
               {#if m.isArchived}<span class={CHIP}>Archived</span>{/if}
             </span>
-            <span class="text-text-secondary shrink-0 text-sm tabular-nums">
+            <span class="text-text-secondary text-right text-sm tabular-nums">
               {m.adherence !== null ? `${m.adherence}% · ` : ""}{plural(m.takenEvents, "dose")}
             </span>
             <span

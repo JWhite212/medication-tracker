@@ -108,9 +108,13 @@ describe("serializers", () => {
       notifyRepeatEveryMinutes: null,
       notifyMaxRepeats: 3,
       lowInventoryEpisodeAt: new Date("2026-05-01T00:00:00Z"),
+      pausedAt: new Date("2026-05-02T00:00:00Z"),
     } as Parameters<typeof serializeMedication>[0]);
 
     expect(Object.keys(m)).not.toContain("lowInventoryEpisodeAt");
+    // "Pause until restocked" is web-only for now: the Mac app has no
+    // control for it, so the column stays off the wire until it does.
+    expect(Object.keys(m)).not.toContain("pausedAt");
     expect(Object.keys(m)).toHaveLength(30);
   });
 

@@ -40,6 +40,7 @@ function makeMed(overrides: Partial<Medication> & Pick<Medication, "id" | "name"
     inventoryCount: null,
     inventoryAlertThreshold: null,
     lowInventoryEpisodeAt: null,
+    pausedAt: null,
     notificationsEnabled: true,
     notifyOverdueEmail: null,
     notifyOverduePush: null,

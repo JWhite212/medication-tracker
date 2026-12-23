@@ -576,6 +576,11 @@ export const medicationMoveSchema = z.object({
   direction: z.enum(["up", "down"]),
 });
 
+/** The per-medication "pause until restocked" and "resume" forms. */
+export const medicationStockPauseSchema = z.object({
+  medicationId: z.string().min(1),
+});
+
 export const updatePreferencesPayload = z.object({
   // Both halves are derived, so no preference is restated at this door and
   // none can be left behind: the six appearance options come from the

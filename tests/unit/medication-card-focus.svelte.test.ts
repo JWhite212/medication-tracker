@@ -53,6 +53,7 @@ function medication(id: string, name: string) {
     id,
     name,
     lowInventoryEpisodeAt: null,
+    pausedAt: null,
     lastTakenAt: null,
     weeklyDoseCount: 14,
     avgDailyConsumption: 2,

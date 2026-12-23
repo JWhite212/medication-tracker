@@ -124,6 +124,11 @@
             aria-hidden="true"
           ></span>
           <span class="min-w-0 flex-1 truncate font-medium">{entry.medicationName}</span>
+          {#if entry.paused}
+            <!-- Paused until restocked: still listed, because it still needs
+                 restocking. Neutral, so the amber stays with the stock label. -->
+            <span data-paused class="text-text-secondary shrink-0 text-xs">Paused</span>
+          {/if}
           <span class="shrink-0 text-xs {refillLabelClass(tone)}">
             <!-- The space is an expression because Svelte drops a literal one at an {#if} edge. -->
             <!-- eslint-disable-next-line svelte/no-useless-mustaches -->

@@ -10,6 +10,7 @@ import {
 } from "$lib/server/db/schema";
 import { logAudit, computeChanges, type ComputeChangesOptions } from "./audit";
 import { recordInventoryEvent } from "./inventory-events";
+import { resumeIfRestocked } from "./stock-pause";
 import {
   dashboardWindow,
   projectFixedTimes,
@@ -779,6 +780,9 @@ export async function deleteDose(
           newCount: previousCount + applied,
         });
       }
+      // The credit can lift the count off 0: a medication paused until
+      // restocked resumes rather than staying paused with stock on hand.
+      await resumeIfRestocked(tx, userId, medicationId);
     }
 
     // 5. Keep the dose for Undo: every stored column except `updatedAt`,
@@ -1077,6 +1081,8 @@ export async function updateDose(
             newCount: previousCount + delta,
           });
         }
+        // Lowering a dose's quantity gives stock back, as a delete does.
+        await resumeIfRestocked(tx, userId, existing.medicationId);
       };
     }
 

@@ -78,6 +78,7 @@ function makeMed(overrides: Partial<Medication> = {}): Medication {
     startedAt: new Date("2026-01-01T00:00:00Z"),
     endedAt: null,
     lowInventoryEpisodeAt: null,
+    pausedAt: null,
     createdAt: new Date("2026-01-01T00:00:00Z"),
     updatedAt: new Date("2026-01-01T00:00:00Z"),
     ...overrides,

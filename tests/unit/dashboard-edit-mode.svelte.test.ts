@@ -82,6 +82,7 @@ const metformin: Medication = {
   id: "m1",
   name: "Metformin",
   lowInventoryEpisodeAt: null,
+  pausedAt: null,
 };
 const ibuprofen: Medication = {
   ...BASE_MEDICATION_ROW,
@@ -90,6 +91,7 @@ const ibuprofen: Medication = {
   dosageAmount: "200",
   sortOrder: 1,
   lowInventoryEpisodeAt: null,
+  pausedAt: null,
 };
 
 const TAKEN_AT = new Date("2026-05-01T09:00:00.000Z");
@@ -184,6 +186,7 @@ const SCHEDULED: DashboardPageData = {
   done: [done],
   later: [later],
   medications: [metformin, ibuprofen],
+  stockPause: { outOfStock: [], paused: [] },
   refillForecast: [urgentRefill],
 };
 

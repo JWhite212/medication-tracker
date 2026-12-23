@@ -5,6 +5,8 @@
   import GlassCard from "$lib/components/ui/GlassCard.svelte";
   import MedicationForm from "$lib/components/MedicationForm.svelte";
   import { toneClass } from "$lib/utils/status-tone";
+  import { isOutOfStock, isPausedForStock } from "$lib/utils/stock-pause";
+  import { createStockPauseForm } from "$lib/components/stock-pause/stock-pause-form.svelte";
   import {
     formatUserDate,
     formatUserTime,
@@ -23,6 +25,13 @@
     refill: "Refill",
     correction: "Correction",
   };
+
+  // "Pause until restocked" is offered only on an active medication whose
+  // tracked stock is 0. The refill and adjust forms below end it by
+  // themselves: both go through `resumeIfRestocked`.
+  const canPause = $derived(!data.medication.isArchived && isOutOfStock(data.medication));
+  const paused = $derived(canPause && isPausedForStock(data.medication));
+  const pauseForm = createStockPauseForm(() => data.medication.name);
 
   // Date and time are formatted separately so each follows its own
   // preference. The single Intl call this replaced passed no timeZone at
@@ -63,6 +72,34 @@
         <strong>{data.medication.inventoryCount}</strong> doses
       {/if}
     </p>
+
+    {#if canPause}
+      <Alert tone="neutral" class="mb-4" title={paused ? "Paused until restocked" : "Out of stock"}>
+        {#if paused}
+          Paused on {formatEventTime(data.medication.pausedAt!)}. No doses show as due and no dose
+          reminders are sent. It resumes when you record new stock.
+        {:else}
+          Doses still show as due and dose reminders are still sent. Pause them until you restock.
+        {/if}
+        {#snippet action()}
+          <form
+            method="POST"
+            action={paused ? "/medications?/resume" : "/medications?/pause"}
+            use:enhance={pauseForm.submit}
+          >
+            <input type="hidden" name="medicationId" value={data.medication.id} />
+            <Button
+              type="submit"
+              size="sm"
+              pending={pauseForm.pending}
+              pendingLabel={paused ? "Resuming…" : "Pausing…"}
+            >
+              {paused ? "Resume now" : "Pause until restocked"}
+            </Button>
+          </form>
+        {/snippet}
+      </Alert>
+    {/if}
 
     <!-- Persistent live regions: these forms use:enhance, so there is no
          navigation and nothing else announces the outcome. Only a success sits

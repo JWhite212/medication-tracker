@@ -34,6 +34,7 @@ function medication(overrides: Partial<ListedMedication> = {}): ListedMedication
   return {
     ...BASE_MEDICATION_ROW,
     lowInventoryEpisodeAt: null,
+    pausedAt: null,
     lastTakenAt: null,
     weeklyDoseCount: 14,
     avgDailyConsumption: 2,
@@ -86,17 +87,22 @@ describe("the medication card's quick-log button", () => {
   }).body;
   const LABEL = 'aria-label="Log a dose of Paracetamol"';
 
-  it("is a form posting one dose to the dashboard's logDose, the flex item above the card link", () => {
+  it("is a form posting one dose to the dashboard's logDose, in the flex column above the card link", () => {
     // It used to `fetch` the action and ignore the doseId it returned, so it
     // had no Undo. A real form goes through use:enhance and the shared
     // dose-write path; the form is now what sits beside the link.
     const form = html.match(/<form[^>]*>/)?.[0] ?? "";
     expect(form).toContain('method="POST"');
     expect(form).toContain('action="/dashboard?/logDose"');
-    expect(baseClasses(form)).toEqual(
+    const doc = new JSDOM(html).window.document;
+    // The flex item is now the column the form sits in: it also holds the
+    // "pause until restocked" toggle while the medication is out of stock.
+    const column = doc.querySelector('form[action="/dashboard?/logDose"]')?.parentElement;
+    expect([...(column?.classList ?? [])]).toEqual(
       expect.arrayContaining(["relative", "z-10", "mt-4", "mr-4", "shrink-0", "self-start"]),
     );
-    const doc = new JSDOM(html).window.document;
+    // With stock on hand the column holds the Log form and nothing else.
+    expect(column?.children.length).toBe(1);
     const hidden = [...doc.querySelectorAll<HTMLInputElement>('form input[type="hidden"]')];
     expect(Object.fromEntries(hidden.map((i) => [i.name, i.value]))).toEqual({
       medicationId: "m1",

@@ -6,6 +6,7 @@ import { expectedPerDayForSchedules } from "$lib/server/analytics";
 import type { MedicationSchedule } from "$lib/server/schedules";
 import { intervalDosesPerDay } from "$lib/utils/schedule-rate";
 import { atOrBelowAlertThreshold } from "$lib/utils/low-stock";
+import { isPausedForStock } from "$lib/utils/stock-pause";
 import { refillStatus, toneOf } from "$lib/utils/status-tone";
 // Types live in $lib/types so client components (RefillsCard) can
 // import without crossing the $lib/server boundary.
@@ -68,6 +69,7 @@ export async function getRefillForecast(userId: string): Promise<RefillForecastE
         colour: medications.colour,
         inventoryCount: medications.inventoryCount,
         inventoryAlertThreshold: medications.inventoryAlertThreshold,
+        pausedAt: medications.pausedAt,
         scheduleType: medications.scheduleType,
         scheduleIntervalHours: medications.scheduleIntervalHours,
       })
@@ -123,6 +125,9 @@ export async function getRefillForecast(userId: string): Promise<RefillForecastE
       dailyRate,
       daysUntilRefill: days,
       severity,
+      // A paused medication is still listed: pausing stops its dose
+      // reminders, not the need to restock. The row says it is paused.
+      paused: isPausedForStock({ inventoryCount: med.inventoryCount, pausedAt: med.pausedAt }),
     });
   }
 

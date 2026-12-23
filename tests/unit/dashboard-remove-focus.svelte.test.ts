@@ -78,6 +78,7 @@ const metformin: Medication = {
   id: "m1",
   name: "Metformin",
   lowInventoryEpisodeAt: null,
+  pausedAt: null,
 };
 
 /** A second medication, so the page still renders (not onboarding) once a reload drops it. */
@@ -86,6 +87,7 @@ const lisinopril: Medication = {
   id: "m2",
   name: "Lisinopril",
   lowInventoryEpisodeAt: null,
+  pausedAt: null,
 };
 
 const TAKEN_AT = new Date("2026-05-01T13:31:00.000Z");
@@ -135,6 +137,7 @@ const WITH_D1: DashboardPageData = {
   done: [D1],
   later: [],
   medications: [metformin],
+  stockPause: { outOfStock: [], paused: [] },
   refillForecast: [],
 };
 

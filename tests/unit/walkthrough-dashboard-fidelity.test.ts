@@ -92,6 +92,7 @@ function demoMedications(): Medication[] {
     inventoryCount: null,
     inventoryAlertThreshold: null,
     lowInventoryEpisodeAt: null,
+    pausedAt: null,
     notificationsEnabled: true,
     notifyOverdueEmail: null,
     notifyOverduePush: null,

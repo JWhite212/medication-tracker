@@ -125,17 +125,24 @@
       {#each medications as m (m.medicationId)}
         <details class="border-glass-border group rounded-lg border">
           <summary
-            class="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-2 {FOCUS_RING}"
+            class="flex min-h-11 cursor-pointer list-none items-center gap-x-3 rounded-lg px-3 py-2 {FOCUS_RING}"
           >
             <span
               class="h-2.5 w-2.5 shrink-0 rounded-full"
               style="background-color: {m.colour}"
               aria-hidden="true"
             ></span>
-            <span class="text-sm font-medium">{m.medicationName}</span>
-            {#if m.kind === "as-needed"}<span class={CHIP}>As needed</span>{/if}
-            {#if m.isArchived}<span class={CHIP}>Archived</span>{/if}
-            <span class="text-text-secondary ml-auto text-sm tabular-nums">
+            <!-- The name and its chips wrap inside their own box, so the figures
+                 and the chevron hold the same place on every row. The box never
+                 goes under 5rem, the width of a chip: a chip cannot shrink, and
+                 at 320px it ran over the figures. Below that the figures give
+                 way and wrap instead. -->
+            <span class="flex min-w-20 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+              <span class="text-sm font-medium wrap-anywhere">{m.medicationName}</span>
+              {#if m.kind === "as-needed"}<span class={CHIP}>As needed</span>{/if}
+              {#if m.isArchived}<span class={CHIP}>Archived</span>{/if}
+            </span>
+            <span class="text-text-secondary text-right text-sm tabular-nums">
               {m.adherence !== null ? `${m.adherence}% · ` : ""}{plural(m.takenEvents, "dose")}
             </span>
             <span

@@ -143,8 +143,9 @@
                 ? 'min-w-24 max-sm:min-w-20'
                 : 'min-w-20'} shrink-0 text-sm tabular-nums"
             >
-              {#if row.dayLabel === "yesterday"}<span class="block text-xs">Yesterday</span
-                >{/if}{#if timeDisplay === "since" && v.since}
+              {#if row.dayLabel === "yesterday"}<span class="block text-xs">
+                  Yesterday
+                </span>{/if}{#if timeDisplay === "since" && v.since}
                 <!-- The since text is the line; the clock stays in the tooltip
                      and, for a screen reader, after it. Not a live region:
                      re-announcing every minute would bury everything else a
@@ -154,14 +155,15 @@
                   data-time-since
                   title={v.time}
                   class="text-text-primary block text-sm"
-                  >{v.since}<span class="sr-only">{` at ${v.time}`}</span></time
                 >
+                  {v.since}<span class="sr-only">{` at ${v.time}`}</span>
+                </time>
               {:else}
                 <span class="block">{v.time}</span>
                 {#if timeDisplay === "both" && v.since}
-                  <time datetime={v.takenAtIso} data-time-since class="block text-xs"
-                    >{v.since}</time
-                  >
+                  <time datetime={v.takenAtIso} data-time-since class="block text-xs">
+                    {v.since}
+                  </time>
                 {/if}
               {/if}
             </span>
@@ -178,9 +180,9 @@
                  button. From sm up there is room for one line. -->
             <div class="min-w-0 flex-1">
               <p class="flex min-w-0 flex-col text-sm sm:flex-row sm:items-baseline sm:gap-2">
-                <span class="text-text-primary truncate font-medium"
-                  >{row.dose.medication.name}</span
-                >
+                <span class="text-text-primary truncate font-medium">
+                  {row.dose.medication.name}
+                </span>
                 <span
                   class="flex min-w-0 flex-wrap items-baseline gap-x-2 sm:shrink-0 sm:flex-nowrap"
                 >
@@ -200,8 +202,9 @@
                 data-edit
                 class="border-border-strong text-text-primary hover:bg-surface-overlay h-11 shrink-0 rounded-lg border px-3 text-sm font-medium"
                 onclick={() => onedit(row.dose)}
-                >Edit<span class="sr-only">: {v.label} dose taken at {v.when}</span></button
               >
+                Edit<span class="sr-only">: {v.label} dose taken at {v.when}</span>
+              </button>
             {:else}
               <DoseActionForm
                 class="shrink-0"

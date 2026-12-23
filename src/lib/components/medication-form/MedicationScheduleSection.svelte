@@ -158,8 +158,10 @@
               ariaDisabled={fixedTimes.length <= 1}
               bind:ref={() => removeButtons[id] ?? null, (el) => (removeButtons[id] = el)}
               aria-label={removeLabel(time, idx)}
-              onclick={() => removeFixedTime(idx)}>Remove</Button
+              onclick={() => removeFixedTime(idx)}
             >
+              Remove
+            </Button>
           </div>
         {/each}
       </div>

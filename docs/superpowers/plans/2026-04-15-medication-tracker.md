@@ -1477,9 +1477,9 @@ Create `src/routes/auth/login/+page.svelte`:
         />
       </div>
       <div class="flex items-center justify-between">
-        <a href="/auth/reset-password" class="text-accent text-sm hover:underline"
-          >Forgot password?</a
-        >
+        <a href="/auth/reset-password" class="text-accent text-sm hover:underline">
+          Forgot password?
+        </a>
       </div>
       <button
         type="submit"
@@ -1499,18 +1499,21 @@ Create `src/routes/auth/login/+page.svelte`:
       <a
         href="/auth/callback/google"
         class="border-glass-border hover:bg-glass-hover flex items-center justify-center gap-2 rounded-lg border py-2.5 text-sm font-medium transition-colors"
-        >Continue with Google</a
       >
+        Continue with Google
+      </a>
       <a
         href="/auth/callback/github"
         class="border-glass-border hover:bg-glass-hover flex items-center justify-center gap-2 rounded-lg border py-2.5 text-sm font-medium transition-colors"
-        >Continue with GitHub</a
       >
+        Continue with GitHub
+      </a>
     </div>
 
     <p class="text-text-secondary mt-6 text-center text-sm">
-      Don't have an account? <a href="/auth/register" class="text-accent hover:underline">Sign up</a
-      >
+      Don't have an account? <a href="/auth/register" class="text-accent hover:underline">
+        Sign up
+      </a>
     </p>
   </div>
 </div>
@@ -2112,9 +2115,9 @@ Create `src/lib/components/MedicationCard.svelte`:
     </p>
   </div>
   {#if medication.inventoryCount !== null && medication.inventoryAlertThreshold !== null && medication.inventoryCount <= medication.inventoryAlertThreshold}
-    <span class="bg-warning/15 text-warning rounded-full px-2 py-1 text-xs font-medium"
-      >Low: {medication.inventoryCount}</span
-    >
+    <span class="bg-warning/15 text-warning rounded-full px-2 py-1 text-xs font-medium">
+      Low: {medication.inventoryCount}
+    </span>
   {/if}
 </a>
 ```

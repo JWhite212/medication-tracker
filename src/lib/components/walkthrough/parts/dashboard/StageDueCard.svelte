@@ -75,17 +75,20 @@
     <span
       class="col-start-1 row-start-1 inline-flex items-center justify-center gap-2 {angle === null
         ? ''
-        : 'invisible'}">{label}</span
+        : 'invisible'}"
     >
+      {label}
+    </span>
     <span
       class="col-start-1 row-start-1 inline-flex items-center justify-center gap-2 {angle === null
         ? 'invisible'
         : ''}"
-      ><span
+    >
+      <span
         class="h-4 w-4 rounded-full border-2 border-current border-t-transparent"
         style:transform="rotate({angle ?? 0}deg)"
-      ></span><span>{pendingLabel}</span></span
-    >
+      ></span><span>{pendingLabel}</span>
+    </span>
   </span>
 {/snippet}
 
@@ -95,8 +98,9 @@
       <span
         use:register={logNowMark}
         class="bg-accent text-accent-fg inline-flex h-12 min-w-26 items-center justify-center rounded-lg px-4 text-base font-semibold"
-        >{@render face("Log now", "Logging…", pending)}</span
       >
+        {@render face("Log now", "Logging…", pending)}
+      </span>
     </div>
   {/if}
   {#if row.tookItAt !== null || row.skipAt !== null}
@@ -104,14 +108,16 @@
       {#if row.tookItAt !== null}
         <span
           class="border-border-strong text-text-primary inline-flex h-11 items-center justify-center rounded-lg border px-3 text-sm font-medium"
-          >{@render face(v.tookItAt, "Recording…", null)}</span
         >
+          {@render face(v.tookItAt, "Recording…", null)}
+        </span>
       {/if}
       {#if row.skipAt !== null}
         <span
           class="text-text-secondary inline-flex h-11 min-w-11 items-center justify-center rounded-lg px-3 text-sm font-medium"
-          >{@render face("Skip", "Skipping…", null)}</span
         >
+          {@render face("Skip", "Skipping…", null)}
+        </span>
       {/if}
     </div>
   {/if}

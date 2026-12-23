@@ -49,9 +49,9 @@
     <div class="border-glass-border bg-glass rounded-xl border px-3 backdrop-blur-xl">
       {#each shown as row, i (row.key)}
         <div data-stage-row class="flex items-center gap-3 {i === 0 ? 'h-10' : 'h-8'}">
-          <span class="text-text-secondary min-w-20 shrink-0 text-sm tabular-nums"
-            >{formatSlotTime(new Date(row.expectedTime), todayStart, tz, timeFormat)}</span
-          >
+          <span class="text-text-secondary min-w-20 shrink-0 text-sm tabular-nums">
+            {formatSlotTime(new Date(row.expectedTime), todayStart, tz, timeFormat)}
+          </span>
           <StatusMarker state="upcoming" />
           <MedicationGlyph
             colour={row.colour}
@@ -61,14 +61,14 @@
           />
           <p class="flex min-w-0 flex-1 items-baseline gap-2 text-sm">
             <span class="text-text-primary truncate font-medium">{row.name}</span>
-            <span class="text-text-secondary shrink-0"
-              >{formatDosage(row.dosageAmount, row.dosageUnit)}</span
-            >
+            <span class="text-text-secondary shrink-0">
+              {formatDosage(row.dosageAmount, row.dosageUnit)}
+            </span>
           </p>
           {#if i === 0}
-            <span class="text-text-secondary shrink-0 text-sm"
-              >{laterUntil(row.expectedTime, now)}</span
-            >
+            <span class="text-text-secondary shrink-0 text-sm">
+              {laterUntil(row.expectedTime, now)}
+            </span>
           {/if}
         </div>
       {/each}

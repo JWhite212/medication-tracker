@@ -73,12 +73,11 @@
         </div>
       </div>
     </div>
-    <!-- py-3.5 round a 16px line makes the summary a 44px target. -->
-    <details class="mt-1 text-sm">
-      <summary class="text-text-secondary cursor-pointer py-3.5 text-xs"
-        >Show the counts as a table</summary
-      >
-      <table class="w-full max-w-xs text-xs">
+    <details class="mt-4 text-sm">
+      <summary class="text-text-secondary cursor-pointer text-xs">
+        Show the counts as a table
+      </summary>
+      <table class="mt-2 w-full max-w-xs text-xs">
         <thead>
           <tr class="text-text-muted text-left">
             <th scope="col" class="pb-1 font-medium">Day</th>

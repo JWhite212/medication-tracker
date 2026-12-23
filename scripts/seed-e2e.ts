@@ -50,8 +50,7 @@ async function getDb() {
 }
 
 type SeedSchedule =
-  | { kind: "interval"; intervalHours: string }
-  | { kind: "fixed_time"; timesOfDay: string[] };
+  { kind: "interval"; intervalHours: string } | { kind: "fixed_time"; timesOfDay: string[] };
 
 type SeedMed = {
   name: string;

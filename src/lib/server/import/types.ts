@@ -148,9 +148,7 @@ export type ImportBundle = {
 /** What the user chose to do with a CSV medication name that doesn't
  * match anything in the account. */
 export type NameMappingChoice =
-  | { action: "create" }
-  | { action: "map"; medicationId: string }
-  | { action: "skip" };
+  { action: "create" } | { action: "map"; medicationId: string } | { action: "skip" };
 
 export type NameMapping = Record<string, NameMappingChoice>;
 

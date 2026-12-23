@@ -146,9 +146,11 @@
               {m.adherence !== null ? `${m.adherence}% · ` : ""}{plural(m.takenEvents, "dose")}
             </span>
             <span
-              class="text-text-muted shrink-0 text-xs transition-transform group-open:rotate-180"
-              aria-hidden="true">▾</span
+              class="text-text-muted text-xs transition-transform group-open:rotate-180"
+              aria-hidden="true"
             >
+              ▾
+            </span>
           </summary>
           <div class="border-glass-border border-t px-3 py-4">
             <dl class="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">

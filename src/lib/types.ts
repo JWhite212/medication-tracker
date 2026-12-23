@@ -75,7 +75,18 @@ export type RefillForecastEntry = {
   dailyRate: number;
   daysUntilRefill: number | null;
   severity: RefillSeverity;
+  /** Paused until restocked (`isPausedForStock`). Optional so older constructors compile. */
+  paused?: boolean;
 };
+
+/** A medication named in the "pause until restocked" notice. */
+export type StockPauseEntry = { medicationId: string; name: string };
+
+/**
+ * What the "pause until restocked" notice says on a page: which medications
+ * are out of stock and could be paused, and which are paused now.
+ */
+export type StockPauseSummary = { outOfStock: StockPauseEntry[]; paused: StockPauseEntry[] };
 
 /**
  * The dashboard payload (docs/superpowers/specs/2026-09-24-dashboard-due-now-design.md).
@@ -86,11 +97,7 @@ export type RefillForecastEntry = {
 
 /** First matching predicate wins, in this order: as-needed-only, due, caught-up, all-done, none-today. */
 export type DashboardStatusKind =
-  | "due"
-  | "caught-up"
-  | "all-done"
-  | "none-today"
-  | "as-needed-only";
+  "due" | "caught-up" | "all-done" | "none-today" | "as-needed-only";
 
 export type DashboardStatus = {
   kind: DashboardStatusKind;
@@ -176,6 +183,12 @@ export type DashboardPageData = {
   later: LaterRow[];
   /** Active medications in `sortOrder` — the chip list. */
   medications: Medication[];
+  /**
+   * Scheduled medications that are out of stock, split by whether they are
+   * paused until restocked. A paused one has no row in `earlier`, `today` or
+   * `later`; this is how the page says where it went.
+   */
+  stockPause: StockPauseSummary;
   /** Merged in by the page load beside `loadDashboard`. */
   refillForecast: RefillForecastEntry[];
 };

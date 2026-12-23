@@ -224,9 +224,9 @@
         <div
           class="text-text-muted flex items-center gap-3 text-lg leading-6 font-semibold tracking-[0.08em] uppercase"
         >
-          <span class="text-accent-ink tabular-nums">{caption.item.number}</span><span
-            >{caption.item.title}</span
-          >
+          <span class="text-accent-ink tabular-nums">{caption.item.number}</span><span>
+            {caption.item.title}
+          </span>
         </div>
         <div class="text-[40px] leading-[48px] font-semibold tracking-[-0.015em] text-pretty">
           {caption.item.line}
@@ -243,8 +243,9 @@
             stroke-width="1.5"
             stroke-linecap="round"
             stroke-linejoin="round"
-            ><polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" /></svg
           >
+            <polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" />
+          </svg>
           <span>{caption.item.tech}</span>
         </div>
       </div>

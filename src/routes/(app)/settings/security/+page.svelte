@@ -138,9 +138,9 @@
           />
         </div>
         <p class="text-text-muted text-center text-xs">
-          Manual entry: <code class="bg-surface-overlay rounded-xs px-2 py-0.5 text-xs"
-            >{totpSetup.secret}</code
-          >
+          Manual entry: <code class="bg-surface-overlay rounded-xs px-2 py-0.5 text-xs">
+            {totpSetup.secret}
+          </code>
         </p>
         <form method="POST" action="?/verifyTwoFactor" use:enhance class="flex items-end gap-3">
           <Input
@@ -249,8 +249,9 @@
               {#if session.id === data.currentSessionId}
                 <span
                   class="bg-accent/10 text-accent-ink rounded-full px-2 py-0.5 text-xs font-medium"
-                  >Current</span
                 >
+                  Current
+                </span>
               {/if}
             </div>
             <p class="text-text-muted text-xs">
@@ -269,8 +270,10 @@
                 variant="secondary"
                 size="sm"
                 type="submit"
-                aria-label="Revoke session {i + 1}">Revoke</Button
+                aria-label="Revoke session {i + 1}"
               >
+                Revoke
+              </Button>
             </form>
           {/if}
         </div>

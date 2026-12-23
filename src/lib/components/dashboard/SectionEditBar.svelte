@@ -81,9 +81,9 @@
         <span class="text-text-muted text-sm">Always shown</span>
       {:else if shown}
         {@const toggle = shown}
-        <Toggle size="md" pressed={toggle.pressed} onclick={() => toggle.onchange(!toggle.pressed)}
-          >Shown</Toggle
-        >
+        <Toggle size="md" pressed={toggle.pressed} onclick={() => toggle.onchange(!toggle.pressed)}>
+          Shown
+        </Toggle>
       {/if}
     </div>
   {/if}

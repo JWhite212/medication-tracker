@@ -98,8 +98,10 @@
         class="hover:bg-surface-overlay aria-disabled:text-text-muted flex h-11 w-11 shrink-0 items-center justify-center text-base select-none aria-disabled:cursor-not-allowed"
         aria-label="Decrease quantity for {med.name}"
         aria-disabled={qty <= MIN_QTY}
-        onclick={() => setQty(med.id, qty - 1)}>−</button
+        onclick={() => setQty(med.id, qty - 1)}
       >
+        −
+      </button>
       <!-- DoseActionForm renders `children` BEFORE `label`, inside the button:
            the aria-hidden glyph, then the sr-only "Log ", so the accessible
            name is "Log Ibuprofen 200mg ×2" and starts with nothing visible
@@ -132,8 +134,10 @@
         class="hover:bg-surface-overlay aria-disabled:text-text-muted flex h-11 w-11 shrink-0 items-center justify-center text-base select-none aria-disabled:cursor-not-allowed"
         aria-label="Increase quantity for {med.name}"
         aria-disabled={qty >= MAX_QTY}
-        onclick={() => setQty(med.id, qty + 1)}>+</button
+        onclick={() => setQty(med.id, qty + 1)}
       >
+        +
+      </button>
     </li>
   {/each}
 </ul>

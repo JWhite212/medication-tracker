@@ -46,14 +46,18 @@
             class="text-text-muted flex h-11 w-8 items-center justify-center rounded-md text-xs {i ===
             0
               ? 'opacity-30'
-              : ''}">▲</span
+              : ''}"
           >
+            ▲
+          </span>
           <span
             class="text-text-muted flex h-11 w-8 items-center justify-center rounded-md text-xs {i ===
             MEDICATIONS.length - 1
               ? 'opacity-30'
-              : ''}">▼</span
+              : ''}"
           >
+            ▼
+          </span>
         </div>
         <div use:mark={"m.card" + i} class="min-w-0 flex-1">
           <!-- The Log button is a column of its own beside the card's body,
@@ -74,9 +78,9 @@
                     <p class="font-medium">{medication.name}</p>
                     <p class="text-text-secondary text-sm">
                       {medication.amount}{medication.unit} · {medication.form}
-                      <span class="bg-glass ml-2 rounded-full px-2 py-0.5 text-xs"
-                        >{medication.category}</span
-                      >
+                      <span class="bg-glass ml-2 rounded-full px-2 py-0.5 text-xs">
+                        {medication.category}
+                      </span>
                     </p>
                   </div>
                 </div>
@@ -90,9 +94,11 @@
                         chip.tone,
                         'chip',
                       )}"
-                      >{#if chip.glyph}<span aria-hidden="true">{chip.glyph}</span
-                        >{" "}{/if}{chip.text}</span
                     >
+                      {#if chip.glyph}<span aria-hidden="true">
+                          {chip.glyph}
+                        </span>{" "}{/if}{chip.text}
+                    </span>
                     <!-- eslint-enable svelte/no-useless-mustaches -->
                   </div>
                 {/if}
@@ -101,8 +107,8 @@
                 use:mark={"m.stats" + i}
                 class="text-text-secondary mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs"
               >
-                <span class="whitespace-nowrap"
-                  >Last taken:
+                <span class="whitespace-nowrap">
+                  Last taken:
                   {#if tick <= 0}
                     <span class="tabular-nums">{medication.lastTaken}</span>
                   {:else if tick >= 1}
@@ -113,13 +119,17 @@
                       <span
                         style:grid-area="1 / 1"
                         style:transform="translateY({-tick * 100}%)"
-                        style:opacity={1 - tick}>{medication.lastTaken}</span
+                        style:opacity={1 - tick}
                       >
+                        {medication.lastTaken}
+                      </span>
                       <span
                         style:grid-area="1 / 1"
                         style:transform="translateY({(1 - tick) * 100}%)"
-                        style:opacity={tick}>{medication.lastTakenNext}</span
+                        style:opacity={tick}
                       >
+                        {medication.lastTakenNext}
+                      </span>
                     </span>
                   {/if}
                 </span>
@@ -151,8 +161,9 @@
             </div>
             <span
               class="border-border-strong text-accent-ink mt-4 mr-4 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center self-start rounded-lg border px-3 text-sm font-medium"
-              >Log</span
             >
+              Log
+            </span>
           </div>
         </div>
       </div>

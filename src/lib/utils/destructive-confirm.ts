@@ -61,8 +61,7 @@ export function returnPathOrNull(candidate: string | null | undefined): ReturnPa
  * and `providers` say how to refresh.
  */
 export type DestructiveConfirmation =
-  | { kind: "password" }
-  | { kind: "recentSignIn"; recent: boolean; providers: WebProvider[] };
+  { kind: "password" } | { kind: "recentSignIn"; recent: boolean; providers: WebProvider[] };
 
 /** The OAuth start leg, told where to come back to. */
 export function signInAgainHref(provider: WebProvider, returnTo: ReturnPath): string {

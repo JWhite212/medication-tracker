@@ -390,8 +390,10 @@
           onclick={togglePush}
           disabled={pushLoading}
           pending={pushLoading}
-          pendingLabel="Updating…">{pushEnabled ? "Disable" : "Enable"}</Button
+          pendingLabel="Updating…"
         >
+          {pushEnabled ? "Disable" : "Enable"}
+        </Button>
       </div>
       {#if pushEnabled && registration === "registered"}
         <p class="{STATE_TEXT} mt-3 text-xs">Push notifications are active on this device.</p>
@@ -505,8 +507,10 @@
             !data.pushHealth.vapidConfigured ||
             data.pushHealth.deviceCount === 0}
           pending={testing}
-          pendingLabel="Sending…">Send test notification</Button
+          pendingLabel="Sending…"
         >
+          Send test notification
+        </Button>
       </form>
 
       <!-- A failed test is an assertive Alert, so it lives outside the polite

@@ -227,8 +227,10 @@ Create `src/lib/components/ui/Tooltip.svelte`:
     onmouseleave={hide}
     onclick={toggle}
     onfocusin={show}
-    onfocusout={hide}>i</button
+    onfocusout={hide}
   >
+    i
+  </button>
   {#if visible}
     <div
       role="tooltip"
@@ -416,8 +418,10 @@ Replace the entire colour `<div>` block (lines 124-139, the section starting wit
             selectedColourSecondary = presetColours[2];
           }}
           class="flex h-8 w-8 items-center justify-center rounded-full border-2 border-dashed border-white/30 text-lg text-white/40 transition-colors hover:border-white/50 hover:text-white/60"
-          aria-label="Add secondary colour">+</button
+          aria-label="Add secondary colour"
         >
+          +
+        </button>
       {/if}
     </div>
   </div>
@@ -447,8 +451,10 @@ Replace the entire colour `<div>` block (lines 124-139, the section starting wit
             selectedPattern = "solid";
           }}
           class="border-danger/50 text-danger/70 hover:border-danger hover:text-danger flex h-8 w-8 items-center justify-center rounded-full border-2 border-dashed text-sm transition-colors"
-          aria-label="Remove secondary colour">&times;</button
+          aria-label="Remove secondary colour"
         >
+          &times;
+        </button>
       </div>
     </div>
 

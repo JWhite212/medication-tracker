@@ -10,6 +10,9 @@
   import { toneClass } from "$lib/utils/status-tone";
   import { createDoseWrite } from "$components/dose-writes/dose-write.svelte";
   import { refillChip } from "$components/RefillsCard.svelte";
+  import Button from "$components/ui/Button.svelte";
+  import { createStockPauseForm } from "$components/stock-pause/stock-pause-form.svelte";
+  import { isOutOfStock, isPausedForStock } from "$lib/utils/stock-pause";
   import TimeSince from "$components/TimeSince.svelte";
   import Sparkline from "$components/Sparkline.svelte";
 
@@ -56,6 +59,12 @@
       inventoryAlertThreshold: medication.inventoryAlertThreshold,
     }),
   );
+
+  // "Pause until restocked" is offered only while tracked stock is 0, so the
+  // toggle and its chip are absent from every other card.
+  const outOfStock = $derived(isOutOfStock(medication));
+  const paused = $derived(isPausedForStock(medication));
+  const pauseForm = createStockPauseForm(() => medication.name);
 
   let logButton = $state<HTMLButtonElement>();
 
@@ -142,13 +151,23 @@
           <p class="font-medium">{medication.name}</p>
           <p class="text-text-secondary text-sm">
             {formatDosage(medication.dosageAmount, medication.dosageUnit)} &middot; {medication.form}
-            <span class="bg-glass ml-2 rounded-full px-2 py-0.5 text-xs">{medication.category}</span
-            >
+            <span class="bg-glass ml-2 rounded-full px-2 py-0.5 text-xs">
+              {medication.category}
+            </span>
           </p>
         </div>
       </div>
-      {#if muted || chip}
+      {#if muted || chip || paused}
         <div class="flex flex-wrap items-center gap-2">
+          {#if paused}
+            <span
+              data-paused-chip
+              class="bg-glass text-text-secondary rounded-full px-2 py-1 text-xs font-medium"
+              title="No doses show as due and no dose reminders are sent until you restock"
+            >
+              Paused
+            </span>
+          {/if}
           {#if muted}
             <span
               class="bg-glass text-text-secondary rounded-full px-2 py-1 text-xs font-medium"
@@ -164,9 +183,9 @@
             <span
               data-stock-chip
               class="rounded-md px-2 py-1 text-xs font-semibold {toneClass(chip.tone, 'chip')}"
-              >{#if chip.glyph}<span aria-hidden="true">{chip.glyph}</span
-                >{" "}{/if}{chip.text}</span
             >
+              {#if chip.glyph}<span aria-hidden="true">{chip.glyph}</span>{" "}{/if}{chip.text}
+            </span>
             <!-- eslint-enable svelte/no-useless-mustaches -->
           {/if}
         </div>
@@ -176,12 +195,12 @@
     <!-- Stats row -->
     <div class="text-text-secondary mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
       {#if medication.lastTakenAt}
-        <span
-          >Last taken: <TimeSince
+        <span>
+          Last taken: <TimeSince
             date={medication.lastTakenAt}
             daysFromHours={timeSinceDaysFromHours}
-          /></span
-        >
+          />
+        </span>
       {:else}
         <span>Never taken</span>
       {/if}
@@ -231,34 +250,56 @@
        accepted rather than fixed here: the visible "Log" text is what
        identifies the control, so WCAG 1.4.11 does not require its edge to
        reach 3:1, and raising border-strong is a palette-wide change. -->
-  <form
-    method="POST"
-    action="/dashboard?/logDose"
-    use:enhance={write.submit}
-    class="relative z-10 mt-4 mr-4 shrink-0 self-start"
-  >
-    <input type="hidden" name="medicationId" value={medication.id} />
-    <input type="hidden" name="quantity" value="1" />
-    <!-- aria-disabled, never `disabled`: a disabled button cannot keep focus,
+  <!-- The right-hand column: Log, and under it the pause toggle while the
+       medication is out of stock. `items-end` keeps both against the card's
+       edge, so the wider toggle does not push Log off its place. -->
+  <div class="relative z-10 mt-4 mr-4 mb-4 flex shrink-0 flex-col items-end gap-2 self-start">
+    <form method="POST" action="/dashboard?/logDose" use:enhance={write.submit}>
+      <input type="hidden" name="medicationId" value={medication.id} />
+      <input type="hidden" name="quantity" value="1" />
+      <!-- aria-disabled, never `disabled`: a disabled button cannot keep focus,
          so pressing it from the keyboard dropped focus to <body>. "false"
          rather than no attribute at rest, which the targets tests read. -->
-    <button
-      bind:this={logButton}
-      type={mounted ? "submit" : "button"}
-      class="border-border-strong text-accent-ink hover:bg-accent hover:text-accent-fg relative z-10 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-sm font-medium transition-colors aria-disabled:cursor-not-allowed"
-      aria-label="Log a dose of {medication.name}"
-      aria-disabled={write.busy ? "true" : "false"}
-      onkeydown={write.onkeydown}
-    >
-      <!-- The label only hides while the log is in flight, so the button keeps
+      <button
+        bind:this={logButton}
+        type={mounted ? "submit" : "button"}
+        class="border-border-strong text-accent-ink hover:bg-accent hover:text-accent-fg relative z-10 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border px-3 text-sm font-medium transition-colors aria-disabled:cursor-not-allowed"
+        aria-label="Log a dose of {medication.name}"
+        aria-disabled={write.busy ? "true" : "false"}
+        onkeydown={write.onkeydown}
+      >
+        <!-- The label only hides while the log is in flight, so the button keeps
            its width and the name column beside it does not reflow. -->
-      <span class={write.pending ? "invisible" : ""}>Log</span>
-      {#if write.pending}
-        <span
-          class="absolute inset-0 m-auto h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
-          aria-hidden="true"
-        ></span>
-      {/if}
-    </button>
-  </form>
+        <span class={write.pending ? "invisible" : ""}>Log</span>
+        {#if write.pending}
+          <span
+            class="absolute inset-0 m-auto h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+            aria-hidden="true"
+          ></span>
+        {/if}
+      </button>
+    </form>
+    {#if outOfStock}
+      <!-- md, not sm: 44px, like Log above it. No pending words, only the
+           spinner: the label and the pending label share one cell, and
+           "Pausing…" made this column 145px of a 320px card. -->
+      <form
+        method="POST"
+        action={paused ? "/medications?/resume" : "/medications?/pause"}
+        use:enhance={pauseForm.submit}
+      >
+        <input type="hidden" name="medicationId" value={medication.id} />
+        <Button
+          type="submit"
+          pending={pauseForm.pending}
+          pendingLabel=""
+          aria-label={paused
+            ? `Resume ${medication.name}`
+            : `Pause ${medication.name} until restocked`}
+        >
+          {paused ? "Resume" : "Pause"}
+        </Button>
+      </form>
+    {/if}
+  </div>
 </div>

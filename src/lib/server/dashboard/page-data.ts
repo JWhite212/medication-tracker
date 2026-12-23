@@ -25,6 +25,7 @@ import {
   type MatchDose,
   type MatchedSlot,
 } from "$lib/utils/schedule";
+import { isPausedForStock, summariseStockPause } from "$lib/utils/stock-pause";
 
 /**
  * The dashboard's composition: everything the page shows, built from data
@@ -226,16 +227,12 @@ function buildDoneRows(
       (a, b) =>
         a.takenAt.getTime() - b.takenAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     )
-    .map(
-      (d): DoneRow => ({
-        key: d.id,
-        dose: d,
-        covers: (covers.get(d.id) ?? [])
-          .sort((x, y) => x - y)
-          .map((t) => new Date(t).toISOString()),
-        dayLabel: d.takenAt.getTime() < todayStartMs ? "yesterday" : null,
-      }),
-    );
+    .map((d): DoneRow => ({
+      key: d.id,
+      dose: d,
+      covers: (covers.get(d.id) ?? []).sort((x, y) => x - y).map((t) => new Date(t).toISOString()),
+      dayLabel: d.takenAt.getTime() < todayStartMs ? "yesterday" : null,
+    }));
 }
 
 /**
@@ -310,6 +307,11 @@ export function composeDashboardPageData(
   for (const [index, med] of medications.entries()) {
     const schedules = schedulesByMedId.get(med.id) ?? [];
     if (!schedules.some(isTimed)) continue;
+    // Paused until restocked: no slot is projected, so the medication has no
+    // Due, Earlier or Later row, adds nothing to today's counts and arms no
+    // refresh. Its doses still reach Done below, and it stays in the Quick
+    // log list, because a dose taken anyway is still a dose.
+    if (isPausedForStock(med)) continue;
 
     // The only projection step that touches Intl: computed once here and
     // handed to every simulation slotActions runs.
@@ -400,5 +402,10 @@ export function composeDashboardPageData(
     done,
     later,
     medications,
+    // Scheduled medications only: an as-needed one has no rows or reminders
+    // for a pause to stop, so the dashboard does not offer it one.
+    stockPause: summariseStockPause(
+      medications.filter((med) => (schedulesByMedId.get(med.id) ?? []).some(isTimed)),
+    ),
   };
 }

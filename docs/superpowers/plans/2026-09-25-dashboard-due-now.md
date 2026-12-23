@@ -5773,11 +5773,7 @@ Expected: FAIL. The suite cannot load because `$lib/utils/dashboard-copy` does n
 
 /** First matching predicate wins, in this order: as-needed-only, due, caught-up, all-done, none-today. */
 export type DashboardStatusKind =
-  | "due"
-  | "caught-up"
-  | "all-done"
-  | "none-today"
-  | "as-needed-only";
+  "due" | "caught-up" | "all-done" | "none-today" | "as-needed-only";
 
 export type DashboardStatus = {
   kind: DashboardStatusKind;
@@ -6032,7 +6028,7 @@ Run: `npx vitest run tests/unit/dashboard-copy.test.ts`
 Expected: PASS (all tests green).
 
 - [ ] **Step 5: Prove by mutation** (apply each change on its own, watch the named test fail, then restore it)
-  1. In `relativeTo`, change `return diff > 0 ? \`${span} ago\` : \`in ${span}\`;` to `return diff < 0 ? \`${span} ago\` : \`in ${span}\`;`. "rowStatusLine › states the slot time and how long ago it was" fails, receiving "Due 11:00 · in 2 hours".
+  1. In `relativeTo`, change `return diff > 0 ? \`${span} ago\` : \`in ${span}\`;`to`return diff < 0 ? \`${span} ago\` : \`in ${span}\`;`. "rowStatusLine › states the slot time and how long ago it was" fails, receiving "Due 11:00 · in 2 hours".
   2. In `formatSlotTime`, change the return to `return time;`. "formatSlotTime › prefixes 'yesterday' for any instant before today's midnight" fails.
   3. In `relativeTo`, change `Math.abs(diff) < NOW_THRESHOLD_MS` to `Math.abs(diff) <= NOW_THRESHOLD_MS`. "rowStatusLine › switches to minutes at exactly one minute, singular" fails, receiving "Due 13:30 · now".
   4. In `toastForLog`, delete `.sort((a, b) => a.getTime() - b.getTime())`. "toast builders › Log now: says which slots the dose counted for, in time order" fails.
@@ -7341,16 +7337,12 @@ function buildDoneRows(
       (a, b) =>
         a.takenAt.getTime() - b.takenAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     )
-    .map(
-      (d): DoneRow => ({
-        key: d.id,
-        dose: d,
-        covers: (covers.get(d.id) ?? [])
-          .sort((x, y) => x - y)
-          .map((t) => new Date(t).toISOString()),
-        dayLabel: d.takenAt.getTime() < todayStartMs ? "yesterday" : null,
-      }),
-    );
+    .map((d): DoneRow => ({
+      key: d.id,
+      dose: d,
+      covers: (covers.get(d.id) ?? []).sort((x, y) => x - y).map((t) => new Date(t).toISOString()),
+      dayLabel: d.takenAt.getTime() < todayStartMs ? "yesterday" : null,
+    }));
 }
 
 /** The header's kind and counts. First matching predicate wins, in the spec's table order. */
@@ -11268,21 +11260,23 @@ Create `src/lib/components/dashboard/DoseActionForm.svelte`:
           ? 'invisible'
           : ''}"
         aria-hidden={pending ? "true" : undefined}
-        >{@render children?.()}<span
-          >{label}{#if srContext}<span class="sr-only">{srContext}</span>{/if}</span
-        ></span
       >
+        {@render children?.()}<span>
+          {label}{#if srContext}<span class="sr-only">{srContext}</span>{/if}
+        </span>
+      </span>
       <span
         data-part="pending"
         class="col-start-1 row-start-1 inline-flex items-center justify-center gap-2 {pending
           ? ''
           : 'invisible'}"
         aria-hidden={pending ? undefined : "true"}
-        ><span
+      >
+        <span
           class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
           aria-hidden="true"
-        ></span>{pendingLabel}</span
-      >
+        ></span>{pendingLabel}
+      </span>
     </span>
   </button>
 </form>
@@ -12122,9 +12116,9 @@ Create `src/lib/components/dashboard/DueCard.svelte`:
     <div class="min-w-0">
       <p id={nameId} class="flex min-w-0 items-baseline gap-2">
         <span class="text-text-primary text-base font-semibold">{card.name}</span>
-        <span class="text-text-secondary truncate text-sm"
-          >{card.dosageAmount}{card.dosageUnit}</span
-        >
+        <span class="text-text-secondary truncate text-sm">
+          {card.dosageAmount}{card.dosageUnit}
+        </span>
       </p>
       <p class="text-text-primary text-sm">{topView.status}</p>
     </div>
@@ -12468,8 +12462,9 @@ Create `src/lib/components/dashboard/DoneList.svelte`:
           {@const v = view(row)}
           <li class="flex min-h-11 items-center gap-3 py-1">
             <span class="text-text-secondary min-w-14 shrink-0 text-sm tabular-nums">
-              {#if row.dayLabel === "yesterday"}<span class="block text-xs">Yesterday</span
-                >{/if}{v.time}
+              {#if row.dayLabel === "yesterday"}<span class="block text-xs">
+                  Yesterday
+                </span>{/if}{v.time}
             </span>
             <StatusMarker state={row.dose.status} />
             <MedicationGlyph
@@ -12480,9 +12475,9 @@ Create `src/lib/components/dashboard/DoneList.svelte`:
             />
             <div class="min-w-0 flex-1">
               <p class="flex min-w-0 items-baseline gap-2 text-sm">
-                <span class="text-text-primary truncate font-medium"
-                  >{row.dose.medication.name}</span
-                >
+                <span class="text-text-primary truncate font-medium">
+                  {row.dose.medication.name}
+                </span>
                 <span class="text-text-secondary shrink-0">{v.dose}</span>
                 {#if v.statusWord}
                   <span class="text-text-secondary shrink-0">{v.statusWord}</span>
@@ -12497,8 +12492,9 @@ Create `src/lib/components/dashboard/DoneList.svelte`:
                 type="button"
                 class="border-border-strong text-text-primary hover:bg-surface-overlay h-11 shrink-0 rounded-lg border px-3 text-sm font-medium"
                 onclick={() => onedit(row.dose)}
-                >Edit<span class="sr-only">: {v.label} dose taken at {v.when}</span></button
               >
+                Edit<span class="sr-only">: {v.label} dose taken at {v.when}</span>
+              </button>
             {:else}
               <DoseActionForm
                 class="shrink-0"
@@ -13515,8 +13511,10 @@ Replace the whole of `src/lib/components/QuickLogBar.svelte` with:
         class="hover:bg-surface-overlay aria-disabled:text-text-muted flex h-11 w-11 shrink-0 items-center justify-center text-base select-none aria-disabled:cursor-not-allowed"
         aria-label="Decrease quantity for {med.name}"
         aria-disabled={qty <= MIN_QTY}
-        onclick={() => setQty(med.id, qty - 1)}>−</button
+        onclick={() => setQty(med.id, qty - 1)}
       >
+        −
+      </button>
       <!-- DoseActionForm renders `children` BEFORE `label`, inside the button:
            the aria-hidden glyph, then the sr-only "Log ", so the accessible
            name is "Log Ibuprofen 200mg ×2" and starts with nothing visible
@@ -13549,8 +13547,10 @@ Replace the whole of `src/lib/components/QuickLogBar.svelte` with:
         class="hover:bg-surface-overlay aria-disabled:text-text-muted flex h-11 w-11 shrink-0 items-center justify-center text-base select-none aria-disabled:cursor-not-allowed"
         aria-label="Increase quantity for {med.name}"
         aria-disabled={qty >= MAX_QTY}
-        onclick={() => setQty(med.id, qty + 1)}>+</button
+        onclick={() => setQty(med.id, qty + 1)}
       >
+        +
+      </button>
     </li>
   {/each}
 </ul>

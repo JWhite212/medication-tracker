@@ -302,8 +302,9 @@ stay `null`.
 field, with date fields as ISO strings. It is never a spread, for the same reason as
 `serializeDoseLog`: callers pass rows from a bare `db.select()`, so a spread would put every
 column ever added to `medications` on the wire (`lowInventoryEpisodeAt`, which only the
-reminder sweep uses, is the current example). A new column reaches this shape only when it is
-added here deliberately:
+reminder sweep uses, and `pausedAt`, the web app's "pause until restocked" flag, are the
+current examples: a medication paused on the web is still served here as an ordinary active
+medication). A new column reaches this shape only when it is added here deliberately:
 
 ```ts
 {
@@ -364,7 +365,7 @@ added here deliberately:
   takenAt: string;
   loggedAt: string;
   notes: string | null;
-  sideEffects: Array<{ name: string; severity: "mild" | "moderate" | "severe" }> | null;
+  sideEffects: (Array<{ name: string; severity: "mild" | "moderate" | "severe" }>) | null;
   status: "taken" | "skipped" | "missed";
   updatedAt: string; // dedicated sync cursor column (migration 0014), distinct from loggedAt
 }

@@ -63,11 +63,16 @@ export const MAX_NAG_REPEATS = 10;
  * mis-stores inventoryAlertThreshold. For a repeat interval the two are
  * emphatically different: null is "do not repeat" and 0 is an interval
  * of zero minutes.
+ *
+ * `.default(null)` is what lets an API caller leave the key out. A
+ * `z.undefined()` arm in the union is not enough: once a transform follows
+ * it, Zod 4.6 treats the key as required and rejects the whole medication.
  */
 const optionalMinutesField = z
-  .union([z.string(), z.number(), z.null(), z.undefined()])
+  .union([z.string(), z.number(), z.null()])
+  .default(null)
   .transform((v) => {
-    if (v === undefined || v === null) return null;
+    if (v === null) return null;
     const s = typeof v === "number" ? String(v) : v.trim();
     return s === "" ? null : Number(s);
   })
@@ -177,8 +182,11 @@ export const medicationSchema = z.object({
   // configured should behave exactly as it did before this feature.
   // Also accepts a real boolean (see `triStateField` above) so this
   // door round-trips `serializeMedication`'s output for /api/v1 clients.
+  // `.default()` rather than a `z.undefined()` arm, for the reason given on
+  // `optionalMinutesField`.
   notificationsEnabled: z
-    .union([z.literal("on"), z.literal("off"), z.boolean(), z.undefined()])
+    .union([z.literal("on"), z.literal("off"), z.boolean()])
+    .default("on")
     .transform((v) => v !== "off" && v !== false),
   notifyOverdueEmail: triStateField,
   notifyOverduePush: triStateField,
@@ -566,6 +574,11 @@ export const reorderPayload = z.object({ medId1: z.string(), medId2: z.string() 
 export const medicationMoveSchema = z.object({
   medicationId: z.string().min(1),
   direction: z.enum(["up", "down"]),
+});
+
+/** The per-medication "pause until restocked" and "resume" forms. */
+export const medicationStockPauseSchema = z.object({
+  medicationId: z.string().min(1),
 });
 
 export const updatePreferencesPayload = z.object({

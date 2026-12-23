@@ -118,13 +118,15 @@
           {#if row.dose.status === "taken"}
             <span
               class="border-border-strong text-text-primary inline-flex h-11 shrink-0 items-center rounded-lg border px-3 text-sm font-medium"
-              >Edit</span
             >
+              Edit
+            </span>
           {:else}
             <span
               class="text-text-secondary inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-lg px-3 text-sm font-medium"
-              >{#if phone}<span class="text-base leading-none">&times;</span>{:else}Remove skip{/if}</span
             >
+              {#if phone}<span class="text-base leading-none">&times;</span>{:else}Remove skip{/if}
+            </span>
           {/if}
         </div>
       </StageCollapse>

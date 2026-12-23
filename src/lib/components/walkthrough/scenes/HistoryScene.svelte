@@ -80,8 +80,10 @@
               stroke="#1f1f1f"
               stroke-width="2"
               stroke-linecap="round"
-              stroke-linejoin="round"><polyline points="2.5,6.2 5,8.6 9.5,3.6" /></svg
+              stroke-linejoin="round"
             >
+              <polyline points="2.5,6.2 5,8.6 9.5,3.6" />
+            </svg>
           {/if}
         </span>
       </span>

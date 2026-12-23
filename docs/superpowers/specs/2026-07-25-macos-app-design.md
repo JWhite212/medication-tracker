@@ -207,25 +207,25 @@ The claim/complete retry state machine (`MAX_ATTEMPTS=3`, 30-min cooldown, stale
 
 ### 8.1 Constants that must carry over verbatim
 
-| Rule                             | Value                                                                                                                                                                                                                                                               |
+| Rule | Value |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Dose→slot match tolerance        | **±1 hour** (`MATCH_TOLERANCE_MS = 3_600_000`); greedy, one dose per slot, ascending slot order                                                                                                                                                                     |
-| Timing status windows            | overdue ≤ **−60s**; due_now within **±60s**; due_soon ≤ **1h**; else ok; never-handled → overdue, `minutesUntilDue = −1`                                                                                                                                            |
-| Refill severity                  | **critical ≤3d, warning ≤7d, watch ≤14d**, else ok; `days = floor(inventory / dailyRate)`                                                                                                                                                                           |
-| Daily-rate selection order       | (1) schedule rows if `expectedPerDay > 0`; (2) legacy `24/intervalHours` for `scheduleType='scheduled'`; (3) `thirtyDayTakenQuantity / 30`                                                                                                                          |
-| Expected doses/day               | interval `24/hrs`; fixed_time `daysOfWeek.length/7` (or 1 if every day); prn `0`                                                                                                                                                                                    |
-| Adherence %                      | `min(100, round(taken/expected * 1000)/10)` (1-decimal); overuse = `round((taken−expected)/expected * 1000)/10` when taken > expected                                                                                                                               |
-| Stat windows                     | weekly = 7×24h; avg-daily = 30-day row-count ÷ 30 (list view); refill signal = 30-day **taken-quantity** sum                                                                                                                                                        |
-| Time-of-day buckets (local hour) | morning [5,12) ☀️, afternoon [12,17) 🌤️, evening [17,21) 🌅, night otherwise 🌙                                                                                                                                                                                     |
-| Streak                           | 0 unless today (en-CA date, user tz) has a taken dose; then count consecutive days with gap == 1                                                                                                                                                                    |
-| Insights                         | 7 rules, thresholds: **≥5pp** trend, **<80%** lowest-adherence, **0.7×** worst-day (≥7 events), **30%** peak-hour (≥5 events), **≥3** side effects, **≥3-day** streak; sorted warning→positive→info; **max 5**; exact strings incl. the em dash; never prescriptive |
-| Lifecycle clamp                  | `clampEffectiveDays` = rounded-day intersection of range and `[startedAt, endedAt]`; <12h overlap → 0 days                                                                                                                                                          |
-| Contrast picker                  | WCAG relative luminance, candidates `#111111`/`#ffffff`, pick greater worst-case ratio (tie → dark), 4-direction 1px text outline                                                                                                                                   |
-| Schedule validation              | interval `0 < h ≤ 72`; `timeOfDay` `^([01]\d                                                                                                                                                                                                                        | 2[0-3]):[0-5]\d$`; `daysOfWeek` ints 0–6 ≤7; **1–20 rows** per med |
-| Dose validation                  | quantity int ≥1 (create), **1–10** (edit); notes ≤500; side effects ≤20 of `{name 1–100, severity ∈ mild/moderate/severe}`                                                                                                                                          |
-| Medication validation            | name 1–200; `dosageAmount` `^\d+(\.\d+)?$`; unit 1–20; notes ≤1000; form/category/pattern enums as listed                                                                                                                                                           |
-| Export CSV                       | formula-injection apostrophe guard (`^[=+\-@\t\r]`), RFC-4180 quoting, CRLF; dose CSV in **user tz**, audit CSV in **UTC**                                                                                                                                          |
-| PDF                              | title 20pt `#0a93cf`; sections Header / Adherence summary / Medications (incl. archived) / Dose log (newest-first, `[SKIPPED]`) / Side-effect frequency / Footer; **verbatim medical disclaimer**                                                                   |
+| Dose→slot match tolerance | **±1 hour** (`MATCH_TOLERANCE_MS = 3_600_000`); greedy, one dose per slot, ascending slot order |
+| Timing status windows | overdue ≤ **−60s**; due_now within **±60s**; due_soon ≤ **1h**; else ok; never-handled → overdue, `minutesUntilDue = −1` |
+| Refill severity | **critical ≤3d, warning ≤7d, watch ≤14d**, else ok; `days = floor(inventory / dailyRate)` |
+| Daily-rate selection order | (1) schedule rows if `expectedPerDay > 0`; (2) legacy `24/intervalHours` for `scheduleType='scheduled'`; (3) `thirtyDayTakenQuantity / 30` |
+| Expected doses/day | interval `24/hrs`; fixed_time `daysOfWeek.length/7` (or 1 if every day); prn `0` |
+| Adherence % | `min(100, round(taken/expected * 1000)/10)` (1-decimal); overuse = `round((taken−expected)/expected * 1000)/10` when taken > expected |
+| Stat windows | weekly = 7×24h; avg-daily = 30-day row-count ÷ 30 (list view); refill signal = 30-day **taken-quantity** sum |
+| Time-of-day buckets (local hour) | morning [5,12) ☀️, afternoon [12,17) 🌤️, evening [17,21) 🌅, night otherwise 🌙 |
+| Streak | 0 unless today (en-CA date, user tz) has a taken dose; then count consecutive days with gap == 1 |
+| Insights | 7 rules, thresholds: **≥5pp** trend, **<80%** lowest-adherence, **0.7×** worst-day (≥7 events), **30%** peak-hour (≥5 events), **≥3** side effects, **≥3-day** streak; sorted warning→positive→info; **max 5**; exact strings incl. the em dash; never prescriptive |
+| Lifecycle clamp | `clampEffectiveDays` = rounded-day intersection of range and `[startedAt, endedAt]`; <12h overlap → 0 days |
+| Contrast picker | WCAG relative luminance, candidates `#111111`/`#ffffff`, pick greater worst-case ratio (tie → dark), 4-direction 1px text outline |
+| Schedule validation | interval `0 < h ≤ 72`; `timeOfDay` `^([01]\d                                                                                                                                                                                                                        | 2[0-3]):[0-5]\d$`; `daysOfWeek` ints 0–6 ≤7; **1–20 rows** per med |
+| Dose validation | quantity int ≥1 (create), **1–10** (edit); notes ≤500; side effects ≤20 of `{name 1–100, severity ∈ mild/moderate/severe}` |
+| Medication validation | name 1–200; `dosageAmount` `^\d+(\.\d+)?$`; unit 1–20; notes ≤1000; form/category/pattern enums as listed |
+| Export CSV | formula-injection apostrophe guard (`^[=+\-@\t\r]`), RFC-4180 quoting, CRLF; dose CSV in **user tz**, audit CSV in **UTC** |
+| PDF | title 20pt `#0a93cf`; sections Header / Adherence summary / Medications (incl. archived) / Dose log (newest-first, `[SKIPPED]`) / Side-effect frequency / Footer; **verbatim medical disclaimer** |
 
 ### 8.2 Data-shape notes for Swift
 

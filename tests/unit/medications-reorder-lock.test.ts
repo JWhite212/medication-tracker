@@ -49,6 +49,7 @@ function medication(overrides: Partial<MedicationWithStats>) {
   return {
     ...BASE_MEDICATION_ROW,
     lowInventoryEpisodeAt: null,
+    pausedAt: null,
     lastTakenAt: null,
     weeklyDoseCount: 14,
     avgDailyConsumption: 2,

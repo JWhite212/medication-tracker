@@ -102,9 +102,9 @@
         aria-current={active ? "page" : undefined}
         onclick={closeOnFollow}
       >
-        <span class="flex h-5 w-5 shrink-0 items-center justify-center" aria-hidden="true"
-          >{@html item.icon}</span
-        >
+        <span class="flex h-5 w-5 shrink-0 items-center justify-center" aria-hidden="true">
+          {@html item.icon}
+        </span>
         {item.label}
       </a>
     {/each}

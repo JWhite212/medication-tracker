@@ -110,14 +110,14 @@
               />
               <p class="flex min-w-0 flex-1 items-baseline gap-2 text-sm">
                 <span class="text-text-primary truncate font-medium">{row.name}</span>
-                <span class="text-text-secondary shrink-0"
-                  >{formatDosage(row.dosageAmount, row.dosageUnit)}</span
-                >
+                <span class="text-text-secondary shrink-0">
+                  {formatDosage(row.dosageAmount, row.dosageUnit)}
+                </span>
               </p>
               {#if i === 0}
-                <span class="text-text-secondary shrink-0 text-sm"
-                  >{laterUntil(row.expectedTime, serverNow)}</span
-                >
+                <span class="text-text-secondary shrink-0 text-sm">
+                  {laterUntil(row.expectedTime, serverNow)}
+                </span>
               {/if}
             </li>
           {/each}

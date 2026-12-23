@@ -124,9 +124,9 @@
 
 <div class="mx-auto w-full max-w-2xl space-y-6">
   <div class="flex items-center gap-3">
-    <a href="/settings/data" class="text-text-muted hover:text-text-primary text-sm"
-      >← Data Management</a
-    >
+    <a href="/settings/data" class="text-text-muted hover:text-text-primary text-sm">
+      ← Data Management
+    </a>
     <span class="text-text-muted">/</span>
     <h1 tabindex="-1" class="text-2xl font-bold">Import Data</h1>
   </div>
@@ -224,9 +224,9 @@
           are read-only history and can't be imported either.
         </p>
         <p class="text-text-muted mt-2 text-xs">
-          CSV times have no timezone, so they'll be read as local time in <strong
-            >{data.timezone}</strong
-          >.
+          CSV times have no timezone, so they'll be read as local time in <strong>
+            {data.timezone}
+          </strong>.
         </p>
       </GlassCard>
 
@@ -435,13 +435,13 @@
 
         {#if mode === "replace"}
           <!-- Opens the confirmation; the dialog's own danger button commits. -->
-          <Button variant="secondary" disabled={!canCommit} onclick={replaceDialog.show}
-            >Replace all data</Button
-          >
+          <Button variant="secondary" disabled={!canCommit} onclick={replaceDialog.show}>
+            Replace all data
+          </Button>
         {:else}
-          <Button variant="primary" type="submit" formaction="?/commit" disabled={!canCommit}
-            >Import</Button
-          >
+          <Button variant="primary" type="submit" formaction="?/commit" disabled={!canCommit}>
+            Import
+          </Button>
         {/if}
       </div>
 

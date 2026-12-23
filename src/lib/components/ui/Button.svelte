@@ -101,17 +101,20 @@
       <span
         data-part="label"
         class={[CELL, pending && "invisible"]}
-        aria-hidden={pending ? "true" : undefined}>{@render children()}</span
+        aria-hidden={pending ? "true" : undefined}
       >
+        {@render children()}
+      </span>
       <span
         data-part="pending"
         class={[CELL, !pending && "invisible"]}
         aria-hidden={pending ? undefined : "true"}
-        ><span
+      >
+        <span
           class="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
           aria-hidden="true"
-        ></span>{pendingLabel}</span
-      >
+        ></span>{pendingLabel}
+      </span>
     </span>
   {/if}
 {/snippet}
@@ -125,8 +128,10 @@
     {href}
     class={classes}
     aria-disabled={ariaDisabled ? "true" : undefined}
-    aria-busy={pending ? "true" : undefined}>{@render content()}</a
+    aria-busy={pending ? "true" : undefined}
   >
+    {@render content()}
+  </a>
 {:else}
   <button
     bind:this={ref}
@@ -135,6 +140,8 @@
     {disabled}
     class={classes}
     aria-disabled={ariaDisabled ? "true" : undefined}
-    aria-busy={pending ? "true" : undefined}>{@render content()}</button
+    aria-busy={pending ? "true" : undefined}
   >
+    {@render content()}
+  </button>
 {/if}

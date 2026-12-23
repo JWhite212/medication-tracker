@@ -21,6 +21,7 @@ import {
 import { withReminderClaim } from "./reminders/dispatch";
 import { resolveChannels } from "./notifications/resolve";
 import { logWarn } from "$lib/server/log";
+import { notPausedForStock } from "$lib/server/stock-pause";
 
 /**
  * One medication's failure must not cost every medication after it its
@@ -77,6 +78,14 @@ export async function checkOverdueMedications() {
         eq(medications.isArchived, false),
         ne(medicationSchedules.scheduleKind, "prn"),
         eq(medications.notificationsEnabled, true),
+        // Paused until restocked: no dose reminder while the user has said
+        // they have none to take. The same rule the dashboard composer reads
+        // (`isPausedForStock`), so the sweep never reminds about a slot the
+        // page is not showing. It is in the WHERE, not the loop, so a paused
+        // medication claims no reminder slot either: when it resumes, the
+        // slot's first reminder has not been spent. The low-inventory sweep
+        // below deliberately has no such filter.
+        notPausedForStock,
         // coalesce, not a bare column test. `m.notify_overdue_email = true`
         // is false for every medication that has never been configured,
         // which is almost all of them — the same shape of mistake as

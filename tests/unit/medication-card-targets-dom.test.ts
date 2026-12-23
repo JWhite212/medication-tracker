@@ -61,6 +61,7 @@ function medication(overrides: Partial<ListedMedication> = {}): ListedMedication
   return {
     ...BASE_MEDICATION_ROW,
     lowInventoryEpisodeAt: null,
+    pausedAt: null,
     lastTakenAt: null,
     weeklyDoseCount: 14,
     avgDailyConsumption: 2,

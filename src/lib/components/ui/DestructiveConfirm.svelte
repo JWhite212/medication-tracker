@@ -139,9 +139,9 @@
   </div>
   <div class="mt-4 space-y-3">
     <div>
-      <label for="{uid}-word" class="mb-1 block text-sm font-medium"
-        >Type <strong>{word}</strong> to confirm</label
-      >
+      <label for="{uid}-word" class="mb-1 block text-sm font-medium">
+        Type <strong>{word}</strong> to confirm
+      </label>
       <input
         id="{uid}-word"
         name="confirmWord"
@@ -178,7 +178,9 @@
       ariaDisabled={!ready}
       {pending}
       pendingLabel={word === "REPLACE" ? "Replacing…" : "Deleting…"}
-      onclick={guard}>{confirmLabel}</Button
+      onclick={guard}
     >
+      {confirmLabel}
+    </Button>
   </div>
 </Modal>

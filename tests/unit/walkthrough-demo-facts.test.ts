@@ -103,16 +103,14 @@ function scheduleRows(m: DemoMedication): MedicationSchedule[] {
       },
     ];
   }
-  return m.schedule.timesOfDay.map(
-    (timeOfDay, i): MedicationSchedule => ({
-      ...base,
-      id: `${m.id}-${i}`,
-      scheduleKind: "fixed_time",
-      timeOfDay,
-      intervalHours: null,
-      sortOrder: i,
-    }),
-  );
+  return m.schedule.timesOfDay.map((timeOfDay, i): MedicationSchedule => ({
+    ...base,
+    id: `${m.id}-${i}`,
+    scheduleKind: "fixed_time",
+    timeOfDay,
+    intervalHours: null,
+    sortOrder: i,
+  }));
 }
 
 /** The Dose Status Breakdown card under its title: the bar's segments, then the legend. */

@@ -778,7 +778,7 @@ Mutation proof (each one: break it, watch the named test fail, restore):
 - Delete the `AdherenceChart.svelte` line → the same test names it.
 - Add `"src/lib/components/ui/GlassCard.svelte"` to `PENDING_MIGRATION` (sorted) → "every pending file still writes one" names it.
 - Add `{ file: "src/lib/components/ui/Modal.svelte", why: "x" }` to `EXEMPT` → "every exemption still writes one" names it.
-- Delete the template-literal arm (`|\{`[^`]\*-error`\}`) from `FIELD_ERROR_OPEN` → "hides a field-error line in each of its spellings" fails, and the scan names `src/lib/components/medication-form/MedicationNotificationFields.svelte`.
+- Delete the template-literal arm (`|\{`[^`]\*-error`\}`) from `FIELD_ERROR_OPEN`→ "hides a field-error line in each of its spellings" fails, and the scan names`src/lib/components/medication-form/MedicationNotificationFields.svelte`.
 - Replace `maskFieldErrors`'s body with `source.replace(FIELD_ERROR_OPEN, "")` (no `bg-` guard) → "leaves a banner that happens to carry an -error id" fails.
 - Delete the `|var\(--color-…\)` arm from `STATUS_CLASS` → "does not hide an inline status colour…" fails.
 - Swap two adjacent `PENDING_MIGRATION` lines → "the pending list is sorted and unique…" fails.

@@ -26,7 +26,7 @@ import type { MedicationSchedule } from "../../src/lib/server/schedules";
 import { BASE_MEDICATION_ROW } from "./fixtures/medication-row";
 import { ssrDocument } from "./helpers/axe-ssr";
 
-const MEDICATION = { ...BASE_MEDICATION_ROW, lowInventoryEpisodeAt: null };
+const MEDICATION = { ...BASE_MEDICATION_ROW, lowInventoryEpisodeAt: null, pausedAt: null };
 
 let nextSort = 0;
 function row(

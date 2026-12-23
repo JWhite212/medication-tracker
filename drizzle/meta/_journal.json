@@ -176,6 +176,13 @@
       "when": 1793713504871,
       "tag": "0024_confused_shocker",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798048403876,
+      "tag": "0025_real_peter_parker",
+      "breakpoints": true
     }
   ]
 }
